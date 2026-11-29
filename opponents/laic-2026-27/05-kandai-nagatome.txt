@@ -1,0 +1,53 @@
+Basculegion @ Focus Sash
+Ability: Adaptability
+SPs: 2 HP / 32 Atk / 32 Spe
+Jolly Nature
+- Liquidation
+- Last Respects
+- Aqua Jet
+- Protect
+
+Floette @ Floettite
+Ability: Flower Veil
+SPs: 16 HP / 12 Def / 15 SpA / 23 Spe
+Modest Nature
+- Moonblast
+- Draining Kiss
+- Calm Mind
+- Protect
+
+Salamence @ Salamencite
+Ability: Intimidate
+SPs: 2 HP / 32 SpA / 32 Spe
+Timid Nature
+- Hyper Voice
+- Draco Meteor
+- Tailwind
+- Protect
+
+Sneasler @ White Herb
+Ability: Unburden
+SPs: 2 HP / 32 Atk / 32 Spe
+Adamant Nature
+- Dire Claw
+- Close Combat
+- Fake Out
+- Protect
+
+Incineroar @ Sitrus Berry
+Ability: Intimidate
+SPs: 32 HP / 14 Def / 20 SpD
+Careful Nature
+- Flare Blitz
+- Helping Hand
+- Parting Shot
+- Fake Out
+
+Rillaboom @ Life Orb
+Ability: Grassy Surge
+SPs: 32 HP / 32 Atk / 2 Spe
+Adamant Nature
+- Wood Hammer
+- High Horsepower
+- Grassy Glide
+- Fake Out

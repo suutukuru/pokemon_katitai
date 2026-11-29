@@ -5,6 +5,7 @@ import { FsPackSource, readTeamDbFiles, readUsageSnapshots } from "@ca/data/node
 import { metaCommand } from "./meta-commands.js";
 import { runSimMeta, simCommand, simMetaCommand, type SimEnv } from "./sim-commands.js";
 import { simEvalCommand, simTeacherCommand } from "./eval-commands.js";
+import { importLimitlessCommand } from "./limitless-commands.js";
 import { renderMetaReport } from "./report.js";
 import { renderBattleReport } from "./battle-report.js";
 import {
@@ -57,6 +58,47 @@ const teamEnv = (): TeamEnv => ({
 
 /** Team env + worker pool + "pokedb:M-7:4" opponents completed from the latest usage snapshot. */
 function simEnv(args: string[]): SimEnv {
+  const base = simEnvBase(args);
+  // --opponents <dir>: the paste files there replace the pokedb top teams (e.g. opponents/laic-2026-27)
+  const oi = args.indexOf("--opponents");
+  const dir = oi >= 0 ? args[oi + 1] : undefined;
+  if (!dir) return base;
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith(".txt"))
+    .sort()
+    .map((f) => resolvePath(dir, f));
+  const legal = { legal: { species: base.pack.legal.species, items: base.pack.legal.items } };
+  return {
+    ...base,
+    topTeams: (limit) => files.slice(0, limit),
+    resolveTeam: (spec) =>
+      files.includes(spec)
+        ? {
+            members: parseShowdown(readFileSync(spec, "utf8"), legal).members,
+            label: basename(spec, ".txt"),
+          }
+        : base.resolveTeam?.(spec),
+  };
+}
+
+/** Heading and source line for a folder of opponent pastes (from its README, if any). */
+function opponentsInfo(dir: string): { title: string; source: string } {
+  let readme = "";
+  try {
+    readme = readFileSync(resolvePath(dir, "README.md"), "utf8");
+  } catch {
+    // no README: fall back to the folder name
+  }
+  const title = /^#\s+(.+)$/m.exec(readme)?.[1]?.trim() ?? basename(dir);
+  const source = /^出典:.*$/m.exec(readme)?.[0];
+  const sp = /\*\*(SP[^*]+)\*\*/.exec(readme)?.[1];
+  return {
+    title,
+    source: [source ?? `相手は ${dir} の構築。`, sp ? `${sp}。` : ""].join(" ").trim(),
+  };
+}
+
+function simEnvBase(args: string[]): SimEnv {
   const env = teamEnv();
   const wi = args.indexOf("--workers");
   const workers = wi >= 0 ? Number(args[wi + 1]) : Math.max(1, cpus().length);
@@ -116,6 +158,9 @@ try {
     case "data:import-smogon":
       code = importSmogonCommand(args, io);
       break;
+    case "data:import-limitless":
+      code = importLimitlessCommand(args, io);
+      break;
     case "data:import-pokedb":
       code = importPokedbCommand(args, io);
       break;
@@ -167,7 +212,9 @@ try {
       const file = args.find(
         (x, i) =>
           !x.startsWith("--") &&
-          !["--top", "--scale", "--seed", "--workers", "--out"].includes(args[i - 1] ?? ""),
+          !["--top", "--scale", "--seed", "--workers", "--out", "--opponents"].includes(
+            args[i - 1] ?? "",
+          ),
       );
       if (!file) {
         io.err(
@@ -192,6 +239,7 @@ try {
         io,
       );
       const name = basename(file).replace(/\.txt$/, "");
+      const oppDir = opt("opponents", "") || undefined;
       const html = renderMetaReport({
         teamName: name,
         regulation: env.pack.id,
@@ -199,6 +247,7 @@ try {
         rows,
         date: new Date().toISOString().slice(0, 10),
         usageSource: env.usage?.source.title ?? "（使用率データなし）",
+        ...(oppDir ? { opponents: opponentsInfo(oppDir) } : {}),
       });
       const outDir = resolvePath(opt("out", "reports"));
       mkdirSync(outDir, { recursive: true });

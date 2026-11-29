@@ -1,0 +1,53 @@
+Swampert @ Swampertite
+Ability: Torrent
+SPs: 2 HP / 32 Atk / 32 Spe
+Adamant Nature
+- Wave Crash
+- High Horsepower
+- Ice Punch
+- Protect
+
+Archaludon @ Leftovers
+Ability: Stamina
+SPs: 32 HP / 1 Def / 1 SpA / 21 SpD / 11 Spe
+Calm Nature
+- Draco Meteor
+- Electro Shot
+- Snarl
+- Protect
+
+Politoed @ Sitrus Berry
+Ability: Drizzle
+SPs: 32 HP / 24 Def / 7 SpD / 3 Spe
+Bold Nature
+- Weather Ball
+- Perish Song
+- Hypnosis
+- Protect
+
+Incineroar @ Chople Berry
+Ability: Intimidate
+SPs: 32 HP / 14 Atk / 10 Def / 10 SpD
+Relaxed Nature
+- Flare Blitz
+- Parting Shot
+- Fake Out
+- Protect
+
+Rillaboom @ Occa Berry
+Ability: Grassy Surge
+SPs: 32 HP / 32 Atk / 2 Spe
+Relaxed Nature
+- Grassy Glide
+- U-turn
+- Fake Out
+- Protect
+
+Gengar @ Gengarite
+Ability: Cursed Body
+SPs: 32 HP / 26 SpD / 8 Spe
+Modest Nature
+- Shadow Ball
+- Sludge Bomb
+- Perish Song
+- Protect

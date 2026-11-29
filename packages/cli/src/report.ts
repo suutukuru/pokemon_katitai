@@ -20,6 +20,8 @@ export interface MetaReportInput {
   rows: MetaRow[];
   date: string;
   usageSource: string;
+  /** opponents other than the pokedb top teams (`--opponents`): heading and where they come from */
+  opponents?: { title: string; source: string };
 }
 
 /** Self-contained HTML report for phone screens (rendered to PNG for chat). Hardest matchups first. */
@@ -65,10 +67,10 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:1
 .guess{font-size:11.5px;border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:0 6px;white-space:nowrap}
 footer{font-size:11.5px;color:var(--muted);line-height:1.6}
 </style></head><body><main>
-<div><h1>${esc(r.teamName)} × M-C上位構築</h1><p class="sub">${esc(r.date)} ／ レギュレーション ${esc(r.regulation)} ／ ${battles.toLocaleString()}戦のシミュレーション</p></div>
+<div><h1>${esc(r.teamName)} × ${esc(r.opponents?.title ?? `${r.regulation}上位構築`)}</h1><p class="sub">${esc(r.date)} ／ レギュレーション ${esc(r.regulation)} ／ ${battles.toLocaleString()}戦のシミュレーション</p></div>
 <div class="mine">自分: <b>${r.mine.map(nm).join("・")}</b></div>
 <section class="summary"><div><b>${pct(avg)}</b><span>平均の期待勝率</span></div><div><b>${wins}/${rows.length}</b><span>勝率50%以上</span></div><div><b>${rows[0] ? pct(rows[0].winRate) : "-"}</b><span>一番苦手</span></div></section>
 ${cards}
-<footer>苦手な順に並べています。期待勝率＝相手も最善の選出をする前提で、選出をうまく混ぜたときの勝率。最低＝相手がどの選出でも取れる勝率。<br>相手のポケモン・持ち物は pokedb 上位構築データ、技・特性・性格・SPは ${esc(r.usageSource)} の最多の型による推定。両者とも同じ確率的なAIで行動（推測を含む）。</footer>
+<footer>苦手な順に並べています。期待勝率＝相手も最善の選出をする前提で、選出をうまく混ぜたときの勝率。最低＝相手がどの選出でも取れる勝率。<br>${r.opponents ? esc(r.opponents.source) : `相手のポケモン・持ち物は pokedb 上位構築データ、技・特性・性格・SPは ${esc(r.usageSource)} の最多の型による推定。`}両者とも同じ確率的なAIで行動（推測を含む）。</footer>
 </main></body></html>`;
 }

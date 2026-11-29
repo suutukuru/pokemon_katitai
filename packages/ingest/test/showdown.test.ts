@@ -176,3 +176,15 @@ describe("gender formes", () => {
     );
   });
 });
+
+describe("formatShowdown round-trips regional / gender formes", () => {
+  it("writes Arcanine-Hisui, Basculegion … so the parser reads them back", () => {
+    const sets = parseShowdown(
+      "Arcanine-Hisui @ Focus Sash\nAbility: Rock Head\nAdamant Nature\n- Protect\n\nBasculegion @ Choice Scarf\nAbility: Adaptability\nAdamant Nature\n- Wave Crash\n",
+    ).members;
+    expect(sets.map((s) => s.species)).toEqual(["arcaninehisui", "basculegion"]);
+    const again = parseShowdown(formatShowdown(sets));
+    expect(again.issues.filter((i) => i.severity === "error")).toEqual([]);
+    expect(again.members.map((s) => s.species)).toEqual(["arcaninehisui", "basculegion"]);
+  });
+});

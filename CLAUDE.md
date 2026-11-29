@@ -47,7 +47,7 @@ pnpm data:import-official <dir>                  # 公式「参加できるポ�
 pnpm data:build-i18n --pokeapi <csv> --official <dir>  # names.json / base/moves.json を再生成
 pnpm sim <自分.txt> <相手.txt> [--seed 1] [--scale 1] [--workers 4] [--json]  # 選出の読み合い・1ターン目の択
 pnpm sim <自分.txt> pokedb:M-7:4                 # 上位構築（公開データ＋使用率で型を推定）が相手
-pnpm sim:meta <自分.txt> [--top 10] [--scale 0.3] # M-C 上位構築すべてと対戦して推奨選出の一覧
+pnpm sim:meta <自分.txt> [--top 10] [--scale 0.3] [--opponents opponents/laic-2026-27]  # M-C 上位構築（または指定フォルダの構築）すべてと対戦して推奨選出の一覧
 pnpm report:meta <自分.txt> [--top 10]           # 上位構築との結果を画像(reports/*.png)にする（チャットで見せる用）
 pnpm report:battle <自分.txt> <相手|pokedb:M-7:4> [--games 30]  # 1戦ごとの中身（評価値・選ぶ確率・出来事・HP）を画像に
 pnpm report:replay <自分.txt> <相手|pokedb:M-7:68> [--pick lose|win] [--rollouts 16]  # 1戦を操作できる再生ページ(HTML1枚)＋各ターンの「もしこう動いていたら」勝率
@@ -58,6 +58,7 @@ pnpm team:fill <下書き.txt> --candidates a,b,c [--top 6]  # 残り枠の候�
 pnpm data:import-smogon <chaos.json> --month YYYY-MM  # Smogon 使用率(手動で一度だけ保存)→ usage/<reg>/
 pnpm meta [--from 6] [--to 7] [--top 25] [--teams]  # 上位構築の採用率・組み合わせ・型（既定はレギュレーションのシーズン）
 pnpm data:import-pokedb <dir>                    # pokedb 公開データ(手動で一度だけ保存したJSON)→ teams/pokedb/
+pnpm data:import-limitless <dir> [--out opponents/<大会>] [--event 大会名]  # Limitless の公開チームシート(手動で保存したHTML)→ ポケペースト（SP は使用率で推定）
 pnpm web:dev / pnpm web:build                    # Web 画面
 pnpm e2e                                         # Playwright（Pixel 7 表示、ビルドして preview で実行）
 ```

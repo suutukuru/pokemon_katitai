@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TeamRecord } from "@ca/schema";
 import {
   baseDex,
+  completeSheet,
   dexWithNewSpecies,
   estimateTeam,
   importSmogonChaos,
@@ -122,5 +123,43 @@ describe("estimateTeam (open data + usage)", () => {
     const e = estimateTeam(fake, usage, dex);
     expect(e.missing).toEqual(["audino"]);
     expect(e.sets[0]).toMatchObject({ species: "sneasler", item: "whiteherb" });
+  });
+});
+
+describe("completeSheet (open team sheet + usage SP)", () => {
+  const usage = readUsageSnapshots("M-C")[0]!;
+  const dex = baseDex();
+  it("keeps the sheet and fills only SP, from the most common spread with the same nature", () => {
+    const sheet = [
+      {
+        species: "incineroar",
+        item: "chopleberry",
+        ability: "intimidate",
+        nature: "Careful" as const,
+        moves: ["fakeout", "flareblitz", "partingshot", "protect"],
+      },
+    ];
+    const e = completeSheet(sheet, usage, dex);
+    expect(e.missing).toEqual([]);
+    const s = e.sets[0]!;
+    expect(s).toMatchObject({
+      species: "incineroar",
+      ability: "intimidate",
+      nature: "Careful",
+      assumed: ["sp"],
+    });
+    expect(s.moves).toEqual(sheet[0]!.moves);
+    const spreads = usage.entries.find((x) => x.species === "incineroar")!.distributions!.spreads;
+    const want = spreads.find((x) => x.nature === "Careful") ?? spreads[0]!;
+    expect(s.sp).toEqual(want.sp);
+  });
+  it("reports species without usage data instead of inventing SP", () => {
+    const e = completeSheet(
+      [{ species: "pikachu", ability: "static", moves: ["protect"] }],
+      usage,
+      dex,
+    );
+    expect(e.missing).toEqual(["pikachu"]);
+    expect(e.sets).toEqual([]);
   });
 });

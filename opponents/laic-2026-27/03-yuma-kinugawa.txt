@@ -1,0 +1,53 @@
+Salamence @ Salamencite
+Ability: Intimidate
+SPs: 2 HP / 32 SpA / 32 Spe
+Timid Nature
+- Hyper Voice
+- Draco Meteor
+- Tailwind
+- Protect
+
+Milotic @ Rindo Berry
+Ability: Competitive
+SPs: 32 HP / 29 Def / 5 SpD
+Calm Nature
+- Scald
+- Ice Beam
+- Icy Wind
+- Protect
+
+Tyranitar @ Tyranitarite
+Ability: Sand Stream
+SPs: 17 HP / 17 Atk / 32 Spe
+Jolly Nature
+- Rock Slide
+- Knock Off
+- Dragon Dance
+- Protect
+
+Sinistcha @ Coba Berry
+Ability: Hospitality
+SPs: 32 HP / 14 Def / 19 SpD / 1 Spe
+Bold Nature
+- Matcha Gotcha
+- Strength Sap
+- Rage Powder
+- Protect
+
+Sneasler @ White Herb
+Ability: Unburden
+SPs: 2 HP / 32 Atk / 32 Spe
+Adamant Nature
+- Close Combat
+- Gunk Shot
+- Coaching
+- Protect
+
+Excadrill @ Focus Sash
+Ability: Sand Rush
+SPs: 2 HP / 32 Atk / 32 Spe
+Adamant Nature
+- High Horsepower
+- Iron Head
+- Rock Slide
+- Protect

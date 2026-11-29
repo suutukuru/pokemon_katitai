@@ -1,0 +1,53 @@
+Garchomp @ Garchompite Z
+Ability: Rough Skin
+SPs: 2 HP / 32 SpA / 32 Spe
+Modest Nature
+- Earth Power
+- Draco Meteor
+- Power Gem
+- Protect
+
+Delphox @ Delphoxite
+Ability: Blaze
+SPs: 9 HP / 14 Def / 11 SpA / 32 Spe
+Timid Nature
+- Heat Wave
+- Psychic
+- Nasty Plot
+- Protect
+
+Venusaur @ Focus Sash
+Ability: Chlorophyll
+SPs: 2 HP / 32 SpA / 32 Spe
+Modest Nature
+- Leaf Storm
+- Sludge Bomb
+- Sleep Powder
+- Protect
+
+Kingambit @ Life Orb
+Ability: Defiant
+SPs: 24 HP / 25 Atk / 1 Def / 16 Spe
+Adamant Nature
+- Kowtow Cleave
+- Sucker Punch
+- Iron Head
+- Low Kick
+
+Farigiraf @ Sitrus Berry
+Ability: Armor Tail
+SPs: 29 HP / 16 Def / 21 SpD
+Sassy Nature
+- Psychic
+- Trick Room
+- Helping Hand
+- Protect
+
+Torkoal @ Charcoal
+Ability: Drought
+SPs: 32 HP / 32 SpA / 2 SpD
+Quiet Nature
+- Eruption
+- Heat Wave
+- Weather Ball
+- Protect

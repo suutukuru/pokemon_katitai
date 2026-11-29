@@ -242,7 +242,9 @@ export async function simMetaCommand(args: string[], env: SimEnv, io: Io): Promi
   const mineFile = args.find(
     (x, i) =>
       !x.startsWith("--") &&
-      !["--top", "--scale", "--seed", "--workers", "--out"].includes(args[i - 1] ?? ""),
+      !["--top", "--scale", "--seed", "--workers", "--out", "--opponents"].includes(
+        args[i - 1] ?? "",
+      ),
   );
   if (!mineFile || !env.topTeams || !env.resolveTeam) {
     io.err(

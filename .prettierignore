@@ -11,3 +11,4 @@ apps/web/playwright-report
 **/__snapshots__
 packages/data/teams/pokedb
 packages/data/usage
+packages/ingest/test/fixtures/*.html

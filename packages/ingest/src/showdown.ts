@@ -5,7 +5,7 @@ import {
   type StatId,
   type StatsTable,
 } from "@ca/schema";
-import { displayName, gameSpec, names, resolveName, type NameMatch } from "@ca/data";
+import { baseDex, displayName, gameSpec, names, resolveName, type NameMatch } from "@ca/data";
 import { evToSp } from "@ca/calc";
 import type { ExtractContext, ExtractionResult, Extractor, IngestIssue } from "./extractor.js";
 
@@ -361,7 +361,13 @@ export function formatShowdown(sets: readonly PokemonSet[], lang: "en" | "ja" = 
   };
   return sets
     .map((s) => {
-      const species = name("species", s.species);
+      // "Arcanine (Hisuian Form)" / "Basculegion (Male)" are display names the paste parser does
+      // not read back; write the Showdown form name ("Arcanine-Hisui") instead
+      const shown = name("species", s.species);
+      const species =
+        lang === "en" && shown.includes(" (")
+          ? (baseDex().species(s.species)?.name ?? shown)
+          : shown;
       const head = [
         s.nickname ? `${s.nickname} (${species})` : species,
         s.gender && s.gender !== "N" ? `(${s.gender})` : "",
