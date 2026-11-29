@@ -7,7 +7,7 @@ Jolly Nature
 - Last Respects
 - Aqua Jet
 
-Floette @ Floettite
+Floette-Eternal @ Floettite
 Ability: Flower Veil
 SPs: 16 HP / 12 Def / 15 SpA / 23 Spe
 Modest Nature

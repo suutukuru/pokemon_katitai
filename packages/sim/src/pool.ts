@@ -1,7 +1,7 @@
 // Node-only: run battle jobs across worker threads (`@ca/sim/pool`).
 import { Worker } from "node:worker_threads";
 import type { PokemonSet, TeacherPosition } from "@ca/schema";
-import type { BattleJob, Executor } from "./analyze.js";
+import type { BattleJob, Budget, Executor, MatchupAnalysis } from "./analyze.js";
 import type { BattleResult } from "./runner.js";
 import type { ReplayData } from "./replay.js";
 import type { SearchOptions } from "./bestplay.js";
@@ -156,4 +156,59 @@ export async function runTeacherPool(
     await Promise.all(pool.map((w) => w.terminate()));
   }
   return results;
+}
+
+export interface MatchupTask {
+  mine: PokemonSet[];
+  theirs: PokemonSet[];
+  budget: Budget;
+  seed: number;
+}
+
+/**
+ * A reusable pool where each worker runs whole matchup analyses (for team search: many teams ×
+ * many opponents). Results keep task order; deterministic per task.
+ */
+export function matchupPool(
+  regulationId: string,
+  workers: number,
+): { run(tasks: MatchupTask[]): Promise<MatchupAnalysis[]>; close(): Promise<void> } {
+  const pool = Array.from(
+    { length: Math.max(1, workers) },
+    () =>
+      new Worker(new URL("./worker.ts", import.meta.url), {
+        workerData: { regulationId, mine: [], theirs: [] },
+        execArgv: ["--import", "tsx"],
+      }),
+  );
+  let nextId = 0;
+  return {
+    async run(tasks) {
+      const results = new Array<MatchupAnalysis>(tasks.length);
+      let next = 0;
+      await Promise.all(
+        pool.map(async (w) => {
+          while (next < tasks.length) {
+            const i = next++;
+            const id = nextId++;
+            results[i] = await new Promise<MatchupAnalysis>((resolve, reject) => {
+              const onMsg = (msg: { id: number; results: MatchupAnalysis }) => {
+                if (msg.id !== id) return;
+                w.off("message", onMsg);
+                w.off("error", reject);
+                resolve(msg.results);
+              };
+              w.on("message", onMsg);
+              w.once("error", reject);
+              w.postMessage({ id, matchup: tasks[i] });
+            });
+          }
+        }),
+      );
+      return results;
+    },
+    async close() {
+      await Promise.all(pool.map((w) => w.terminate()));
+    },
+  };
 }

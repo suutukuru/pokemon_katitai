@@ -4,6 +4,7 @@ import {
   type PokemonSet,
   type StatId,
   type StatsTable,
+  toID,
 } from "@ca/schema";
 import { baseDex, displayName, gameSpec, names, resolveName, type NameMatch } from "@ca/data";
 import { evToSp } from "@ca/calc";
@@ -361,11 +362,12 @@ export function formatShowdown(sets: readonly PokemonSet[], lang: "en" | "ja" = 
   };
   return sets
     .map((s) => {
-      // "Arcanine (Hisuian Form)" / "Basculegion (Male)" are display names the paste parser does
-      // not read back; write the Showdown form name ("Arcanine-Hisui") instead
+      // Write the Showdown form name ("Arcanine-Hisui", "Floette-Eternal") whenever the display
+      // name would not read back as the same species: "Arcanine (Hisuian Form)" is not parsed,
+      // and "Floette" is shared by Floette and Floette-Eternal in the name table
       const shown = name("species", s.species);
       const species =
-        lang === "en" && shown.includes(" (")
+        lang === "en" && (shown.includes(" (") || toID(shown) !== s.species)
           ? (baseDex().species(s.species)?.name ?? shown)
           : shown;
       const head = [

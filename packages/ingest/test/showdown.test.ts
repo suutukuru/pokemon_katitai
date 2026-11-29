@@ -177,14 +177,18 @@ describe("gender formes", () => {
   });
 });
 
-describe("formatShowdown round-trips regional / gender formes", () => {
+describe("formatShowdown round-trips regional / gender / same-name formes", () => {
   it("writes Arcanine-Hisui, Basculegion … so the parser reads them back", () => {
     const sets = parseShowdown(
-      "Arcanine-Hisui @ Focus Sash\nAbility: Rock Head\nAdamant Nature\n- Protect\n\nBasculegion @ Choice Scarf\nAbility: Adaptability\nAdamant Nature\n- Wave Crash\n",
+      "Arcanine-Hisui @ Focus Sash\nAbility: Rock Head\nAdamant Nature\n- Protect\n\nBasculegion @ Choice Scarf\nAbility: Adaptability\nAdamant Nature\n- Wave Crash\n\nFloette-Eternal @ Floettite\nAbility: Flower Veil\nModest Nature\n- Moonblast\n",
     ).members;
-    expect(sets.map((s) => s.species)).toEqual(["arcaninehisui", "basculegion"]);
+    expect(sets.map((s) => s.species)).toEqual(["arcaninehisui", "basculegion", "floetteeternal"]);
     const again = parseShowdown(formatShowdown(sets));
     expect(again.issues.filter((i) => i.severity === "error")).toEqual([]);
-    expect(again.members.map((s) => s.species)).toEqual(["arcaninehisui", "basculegion"]);
+    expect(again.members.map((s) => s.species)).toEqual([
+      "arcaninehisui",
+      "basculegion",
+      "floetteeternal",
+    ]);
   });
 });

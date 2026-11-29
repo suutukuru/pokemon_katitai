@@ -1,0 +1,53 @@
+Basculegion @ Choice Scarf
+Ability: Adaptability
+SPs: 2 HP / 32 Atk / 32 Spe
+Jolly Nature
+- Flip Turn
+- Wave Crash
+- Last Respects
+- Aqua Jet
+
+Floette-Eternal @ Floettite
+Ability: Flower Veil
+SPs: 16 HP / 12 Def / 15 SpA / 23 Spe
+Modest Nature
+- Protect
+- Dazzling Gleam
+- Calm Mind
+- Moonblast
+
+Incineroar @ Sitrus Berry
+Ability: Intimidate
+SPs: 32 HP / 14 Def / 20 SpD
+Careful Nature
+- Fake Out
+- Flare Blitz
+- Parting Shot
+- Throat Chop
+
+Archaludon @ Bright Powder
+Ability: Stamina
+SPs: 30 HP / 1 Def / 1 SpA / 19 SpD / 15 Spe
+Bold Nature
+- Protect
+- Electro Shot
+- Dragon Pulse
+- Flash Cannon
+
+Torkoal @ Charcoal
+Ability: Drought
+SPs: 32 HP / 32 SpA / 2 SpD
+Quiet Nature
+- Eruption
+- Heat Wave
+- Weather Ball
+- Protect
+
+Volcarona @ Leftovers
+Ability: Flame Body
+SPs: 32 HP / 11 Def / 5 SpA / 1 SpD / 17 Spe
+Modest Nature
+- Protect
+- Heat Wave
+- Quiver Dance
+- Struggle Bug

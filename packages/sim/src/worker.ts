@@ -1,7 +1,7 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { gameSpec, loadPack } from "@ca/data";
 import { FsPackSource } from "@ca/data/node";
-import { inProcessExecutor, type BattleJob } from "./analyze.js";
+import { analyzeMatchup, inProcessExecutor, type BattleJob, type Budget } from "./analyze.js";
 import type { PoolInit } from "./pool.js";
 import { simContext, type Config } from "./runner.js";
 import { playBestBattle, type SearchOptions } from "./bestplay.js";
@@ -28,9 +28,34 @@ interface TeacherTask {
   opts: SearchOptions;
   kinds?: ("move" | "switch")[];
 }
+interface MatchupTask {
+  mine: PokemonSet[];
+  theirs: PokemonSet[];
+  budget: Budget;
+  seed: number;
+}
 parentPort!.on(
   "message",
-  async (msg: { id: number; jobs?: BattleJob[]; best?: BestTask; teacher?: TeacherTask }) => {
+  async (msg: {
+    id: number;
+    jobs?: BattleJob[];
+    best?: BestTask;
+    teacher?: TeacherTask;
+    matchup?: MatchupTask;
+  }) => {
+    if (msg.matchup) {
+      const t = msg.matchup;
+      const a = await analyzeMatchup(
+        ctx,
+        t.mine,
+        t.theirs,
+        inProcessExecutor(ctx, t.mine, t.theirs),
+        t.budget,
+        t.seed,
+      );
+      parentPort!.postMessage({ id: msg.id, results: a });
+      return;
+    }
     if (msg.teacher) {
       const t = msg.teacher;
       parentPort!.postMessage({

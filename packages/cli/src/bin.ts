@@ -15,8 +15,10 @@ import {
   type ReplayBookEntry,
 } from "./replay-report.js";
 import { screenshotPages } from "./screenshot.js";
-import { candidatePairs } from "./fill.js";
+import { candidatePairs, candidateSet } from "./fill.js";
+import { searchTeam, type PoolEntry, type TeamScore } from "./search-commands.js";
 import { formatShowdown } from "@ca/ingest";
+import type { PokemonSet } from "@ca/schema";
 import {
   analyzeMatchup,
   budgetFrom,
@@ -33,7 +35,7 @@ import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, resolve as resolvePath } from "node:path";
 import { parseShowdown } from "@ca/ingest";
 import { baseDex, dexWithNewSpecies, displayName, estimateTeam, queryTeams } from "@ca/data";
-import { runBestPlayPool, runTeacherPool, workerPoolExecutor } from "@ca/sim/pool";
+import { matchupPool, runBestPlayPool, runTeacherPool, workerPoolExecutor } from "@ca/sim/pool";
 import { cpus } from "node:os";
 import { calcCommand, teamCheck, type TeamEnv } from "./team-commands.js";
 import { regDiff, regNew, regValidate, type Io } from "./commands.js";
@@ -337,6 +339,136 @@ try {
       }
       void inProcessExecutor;
       code = 0;
+      break;
+    }
+    case "team:search": {
+      // `team:search --opponents <dir> [--start a.txt,b.txt] [--rounds 6] [--pool 34] [--out f.txt]`
+      const env = simEnv(args);
+      const opt = (k: string, d: string) =>
+        args.indexOf(`--${k}`) >= 0 ? args[args.indexOf(`--${k}`) + 1]! : d;
+      const dir = opt("opponents", "");
+      if (!dir || !env.usage) {
+        io.err(
+          "usage: pnpm team:search --opponents <構築フォルダ> [--start 自分.txt,...] [--rounds 6] [--pool 34] [--out my-teams/search.txt]",
+        );
+        code = 2;
+        break;
+      }
+      const legal = { legal: { species: env.pack.legal.species, items: env.pack.legal.items } };
+      const read = (f: string) => parseShowdown(readFileSync(f, "utf8"), legal).members;
+      const oppFiles = readdirSync(dir)
+        .filter((f) => f.endsWith(".txt"))
+        .sort()
+        .map((f) => resolvePath(dir, f));
+      const opponents = oppFiles.map(read);
+      const dex = dexWithNewSpecies(baseDex(), env.pack.overrides.newSpecies);
+      const usage = env.usage;
+      const remake = (sp: string) => (used: ReadonlySet<string>) =>
+        candidateSet(sp, usage, dex, used);
+      // pool: every set the opponents' players actually used, then the most used species' common sets
+      const pool: PoolEntry[] = [];
+      opponents.forEach((team, i) =>
+        team.forEach((set) => {
+          if (!pool.some((p) => p.species === set.species))
+            pool.push({
+              species: set.species,
+              set,
+              source: basename(oppFiles[i]!, ".txt"),
+              withItems: remake(set.species),
+            });
+        }),
+      );
+      const size = Number(opt("pool", "34"));
+      for (const e of usage.entries) {
+        if (pool.length >= size) break;
+        if (
+          pool.some((p) => p.species === e.species) ||
+          !env.pack.legal.species.includes(e.species)
+        )
+          continue;
+        const set = candidateSet(e.species, usage, dex, new Set());
+        if (set)
+          pool.push({ species: e.species, set, source: "usage", withItems: remake(e.species) });
+      }
+      const starts = [
+        ...oppFiles.map((f, i) => ({ label: basename(f, ".txt"), team: opponents[i]! })),
+        ...opt("start", "")
+          .split(",")
+          .filter(Boolean)
+          .map((f) => ({ label: basename(f, ".txt"), team: read(f) })),
+      ];
+      const budgets = {
+        fast: {
+          screenBattles: 1,
+          topConfigs: 2,
+          matrixBattles: 6,
+          turnOptions: 2,
+          turnRollouts: 1,
+          fictitiousIterations: 1000,
+        },
+        confirm: budgetFrom(env.pack.weights.simulation, Number(opt("confirm-scale", "0.3"))),
+      };
+      const wi = args.indexOf("--workers");
+      const runner = matchupPool(
+        env.pack.id,
+        wi >= 0 ? Number(args[wi + 1]) : Math.max(1, cpus().length),
+      );
+      const cache = new Map<string, TeamScore>();
+      const evaluate = async (
+        team: PokemonSet[],
+        level: "fast" | "confirm",
+      ): Promise<TeamScore> => {
+        const key = level + JSON.stringify(team);
+        const hit = cache.get(key);
+        if (hit) return hit;
+        const res = await runner.run(
+          opponents.map((theirs) => ({ mine: team, theirs, budget: budgets[level], seed: 1 })),
+        );
+        const usageShare: Record<string, number> = {};
+        for (const a of res)
+          a.matrix.mine.forEach((sp, i) => {
+            for (const s of sp)
+              usageShare[s] = (usageShare[s] ?? 0) + a.equilibrium.mine[i]! / res.length;
+          });
+        const perOpponent = res.map((a) => a.equilibrium.value);
+        const score = {
+          value: perOpponent.reduce((x, y) => x + y, 0) / perOpponent.length,
+          perOpponent,
+          usage: usageShare,
+        };
+        cache.set(key, score);
+        return score;
+      };
+      try {
+        io.err(
+          `候補 ${pool.length}匹（大会の型 ${pool.filter((p) => p.source !== "usage").length}・使用率の型 ${pool.filter((p) => p.source === "usage").length}）、相手 ${opponents.length}構築`,
+        );
+        const r = await searchTeam({
+          starts,
+          pool,
+          evaluate,
+          rounds: Number(opt("rounds", "6")),
+          confirm: Number(opt("confirm", "3")),
+          margin: Number(opt("margin", "0.01")),
+          io,
+        });
+        const out = opt("out", "my-teams/search.txt");
+        writeFileSync(out, formatShowdown(r.team) + "\n");
+        const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+        io.out(
+          `結果: ${r.team.map((m) => displayName("species", m.species)).join("・")}（平均 ${pct(r.score.value)}）→ ${out}`,
+        );
+        oppFiles.forEach((f, i) =>
+          io.out(`  vs ${basename(f, ".txt")}: ${pct(r.score.perOpponent[i]!)}`),
+        );
+        for (const h of r.history)
+          io.out(
+            `  ラウンド${h.round}: ${displayName("species", h.out)} → ${displayName("species", h.in)}（${pct(h.before)} → ${pct(h.after)}）`,
+          );
+        code = 0;
+      } finally {
+        await runner.close();
+      }
       break;
     }
     case "team:fill": {
