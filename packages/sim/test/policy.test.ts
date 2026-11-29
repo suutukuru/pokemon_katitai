@@ -7,6 +7,7 @@ import {
   actionOrder,
   chooseFor,
   estimateDamage,
+  foeProtectChance,
   forcedSwitchOptions,
   markLogSent,
   Rng,
@@ -295,5 +296,61 @@ describe("R-5: switching", () => {
     const sw = (prm: Record<string, number>) =>
       slotMass(policyDistribution(b, side, tags, prm, T), 0, (_c, kind) => kind === "switch");
     expect(sw(on2)).toBeGreaterThan(sw(zero));
+  });
+});
+
+describe("R-3: the foe's likely actions", () => {
+  it("foe Protect chance: 0 without Protect, higher when threatened, lower right after protecting", () => {
+    const b = fresh();
+    const prm = {
+      ...ctx.params,
+      foeProtectBase: 0.1,
+      foeProtectThreatBonus: 0.4,
+      foeProtectRepeatFactor: 0.3,
+    };
+    const mySide = b.sides[0];
+    for (const f of b.sides[1].active) {
+      if (!f) continue;
+      const has = (f as unknown as { moveSlots: { id: string }[] }).moveSlots.some(
+        (m) => m.id === "protect",
+      );
+      const c = foeProtectChance(b, mySide, f, tags, prm);
+      if (!has) {
+        expect(c).toBe(0);
+        continue;
+      }
+      expect(c).toBeGreaterThanOrEqual(0.1);
+      const full = f.hp;
+      f.hp = 1;
+      expect(foeProtectChance(b, mySide, f, tags, prm)).toBeGreaterThan(c);
+      f.hp = full;
+      f.volatiles["stall"] = {};
+      expect(foeProtectChance(b, mySide, f, tags, prm)).toBeCloseTo(c * 0.3);
+    }
+    expect(foeProtectChance(b, mySide, b.sides[1].active[0]!, tags, ctx.params)).toBe(0);
+  });
+
+  it("Fake Out is not an option after the first turn and is worth nothing into Inner Focus", () => {
+    const fi = rain.findIndex((m) => m.moves.includes("fakeout"));
+    expect(fi).toBeGreaterThanOrEqual(0);
+    const rest = [0, 1, 2, 3, 4, 5].filter((i) => i !== fi).slice(0, 3);
+    const b = startBattle(ctx, rain, mine, [fi, rest[0]!, rest[1]!, rest[2]!], [0, 1, 2, 5], 3);
+    const side = b.sides[0];
+    const req = side.activeRequest!;
+    const user = 0;
+    const me = side.active[user]!;
+    const fo = () =>
+      slotOptions(b, side, user, req, tags, ctx.params).filter((o) => o.moveId === "fakeout");
+    const before = fo();
+    expect(before.length).toBeGreaterThan(0);
+    const foe = b.sides[1].active[0]!;
+    const ability = foe.ability;
+    foe.ability = "innerfocus";
+    const blocked = fo().find((o) => o.targetSpecies === foe.species.id)!;
+    const normal = before.find((o) => o.targetSpecies === foe.species.id)!;
+    expect(blocked.score).toBeLessThan(normal.score);
+    foe.ability = ability;
+    me.activeMoveActions = 1;
+    expect(fo()).toEqual([]);
   });
 });

@@ -102,6 +102,7 @@
       "stormdrain": "Water"
     },
     "priorityBlock": ["armortail", "queenlymajesty", "dazzling", "psychicsurge"],
+    "flinchImmune": ["innerfocus", "shielddust"],
     "prankster": ["prankster"],
     "speedDouble": {
       "chlorophyll": "Sun",

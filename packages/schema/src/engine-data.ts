@@ -30,6 +30,8 @@ export const EngineTagsSchema = z.object({
     typeImmunity: z.record(z.string(), PokemonTypeSchema),
     redirection: z.record(z.string(), PokemonTypeSchema),
     priorityBlock: z.array(z.string()),
+    /** abilities that prevent flinching (Fake Out) */
+    flinchImmune: z.array(z.string()).default([]),
     prankster: z.array(z.string()),
     /** -ate abilities: moves of type `from` become type `to` */
     typeChange: z

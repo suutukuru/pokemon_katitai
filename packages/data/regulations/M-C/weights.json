@@ -139,6 +139,10 @@
     "switchMatchupWeight": 0,
     "switchResistBonus": 0,
     "switchResistRatio": 0.5,
-    "intimidateCycleBonus": 0.1
+    "intimidateCycleBonus": 0.1,
+    "foeProtectBase": 0,
+    "foeProtectThreatBonus": 0,
+    "foeProtectRepeatFactor": 0.3,
+    "fakeOutBlockCheck": 1
   }
 }

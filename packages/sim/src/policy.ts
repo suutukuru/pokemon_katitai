@@ -251,6 +251,52 @@ function threatsTo(
   return { worst, ko };
 }
 
+/**
+ * R-3: chance a foe uses a protecting move this turn: none without one; foeProtectBase, plus
+ * foeProtectThreatBonus × (largest share of its HP my side can take, capped at 1); times
+ * foeProtectRepeatFactor if it protected last turn.
+ */
+export function foeProtectChance(
+  b: PsBattle,
+  mySide: PsSide,
+  foe: PsPokemon,
+  tags: EngineTags,
+  params: PolicyParams,
+): number {
+  const base = p(params, "foeProtectBase");
+  const bonus = p(params, "foeProtectThreatBonus");
+  if (base === 0 && bonus === 0) return 0;
+  const slots = (foe as unknown as { moveSlots?: { id: string }[] }).moveSlots ?? [];
+  if (!slots.some((x) => PROTECT.has(x.id))) return 0;
+  let threat = 0;
+  for (const m of alive(mySide.active))
+    for (const ms of (m as unknown as { moveSlots?: { id: string }[] }).moveSlots ?? [])
+      threat = Math.max(
+        threat,
+        estimateDamage(b, m, foe, b.dex.moves.get(ms.id), tags, params, 1) / Math.max(1, foe.hp),
+      );
+  let c = base + bonus * Math.min(1, threat);
+  if (foe.volatiles["stall"]) c *= p(params, "foeProtectRepeatFactor");
+  return Math.max(0, Math.min(1, c));
+}
+
+/** Fake Out cannot flinch `t`: immune (Ghost …), Inner Focus-like abilities, priority blockers on
+ *  its side (Armor Tail …), or Psychic Terrain under a grounded target. */
+function fakeOutBlocked(
+  b: PsBattle,
+  me: PsPokemon,
+  t: PsPokemon,
+  tags: EngineTags,
+  params: PolicyParams,
+): boolean {
+  if (estimateDamage(b, me, t, b.dex.moves.get("fakeout"), tags, params, 1) <= 0) return true;
+  if (tags.abilities.flinchImmune.includes(t.ability)) return true;
+  if (alive(t.side.active).some((x) => tags.abilities.priorityBlock.includes(x.ability)))
+    return true;
+  const grounded = (t as unknown as { isGrounded?(): boolean }).isGrounded?.() ?? true;
+  return b.field.terrain === "psychicterrain" && grounded;
+}
+
 /** The foe move doing the largest fraction of `mon`'s max HP. */
 function worstMoveAgainst(
   b: PsBattle,
@@ -322,6 +368,16 @@ export function slotOptions(
     speed: (me as unknown as { getActionSpeed(): number }).getActionSpeed(),
   };
   const koFirst = 1 - actsBeforeKo(baseOrder, threat.ko);
+  // R-3: chance each foe protects this turn
+  const foeProtect = foes.map((f) =>
+    f && !f.fainted ? foeProtectChance(b, side, f, tags, params) : 0,
+  );
+  /** Fake Out's flinch value on `t`: none into a flinch/priority block (fakeOutBlockCheck = 1),
+   *  scaled by the chance the target does not protect. */
+  const fakeOutWorth = (t: PsPokemon) => {
+    if (p(params, "fakeOutBlockCheck") === 1 && fakeOutBlocked(b, me, t, tags, params)) return 0;
+    return p(params, "fakeOutValue") * (1 - (foeProtect[foes.indexOf(t)] ?? 0));
+  };
   active.moves.forEach((rm: PsRequestMove, i) => {
     if (rm.disabled) return;
     const dexMove = b.dex.moves.get(rm.id);
@@ -341,11 +397,14 @@ export function slotOptions(
         hp: t.hp,
         maxhp: t.maxhp,
       });
+      // R-3: a hit on a foe that protects is lost
       const valueOf = (hs: Hit[]) =>
         hs.reduce(
           (a, h) =>
             a +
-            acts * (hitValue(h, h.dmg, koBonus, spread) + prioKo * koChance(h.dmg, h.hp, spread)),
+            acts *
+              (1 - (foeProtect[h.foe] ?? 0)) *
+              (hitValue(h, h.dmg, koBonus, spread) + prioKo * koChance(h.dmg, h.hp, spread)),
           0,
         );
       if (SPREAD_TARGETS.has(mv.target)) {
@@ -363,8 +422,11 @@ export function slotOptions(
           score -= allyPenalty;
         }
         if (tags.moves.speedControl[mv.id]) score += p(params, "speedDropBonus") * liveFoes.length;
-        if (mv.id === "fakeout")
-          score += me.activeMoveActions === 0 ? p(params, "fakeOutValue") : -5;
+        if (mv.id === "fakeout") {
+          // only works on the first turn out: otherwise not an option at all
+          if (me.activeMoveActions > 0) return;
+          score += liveFoes.reduce((a, t) => a + fakeOutWorth(t), 0) / Math.max(1, liveFoes.length);
+        }
         out.push({
           choice: `move ${n}${mega}`,
           moveId: mv.id,
@@ -379,8 +441,10 @@ export function slotOptions(
           if (!t || t.fainted) return;
           const hits = [hit(t, dmgTo(t, 1))];
           let score = valueOf(hits);
-          if (mv.id === "fakeout")
-            score += me.activeMoveActions === 0 ? p(params, "fakeOutValue") : -5;
+          if (mv.id === "fakeout") {
+            if (me.activeMoveActions > 0) return;
+            score += fakeOutWorth(t);
+          }
           if (tags.moves.speedControl[mv.id]) score += p(params, "speedDropBonus");
           out.push({
             choice: `move ${n} ${ti + 1}${mega}`,
