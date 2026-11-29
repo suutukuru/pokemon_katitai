@@ -207,6 +207,44 @@ describe("analyzeMatchup (tiny budget)", () => {
   }, 120_000);
 });
 
+describe("R-7: bring screening", () => {
+  it("weighted screening faces the opponent's strong brings more; CI-overlap extras join the matrix", async () => {
+    const budget = {
+      screenBattles: 3,
+      topConfigs: 2,
+      matrixBattles: 1,
+      turnOptions: 2,
+      turnRollouts: 1,
+      fictitiousIterations: 300,
+    };
+    const jobs: { b: number[] }[] = [];
+    const spy = (): ReturnType<typeof inProcessExecutor> => {
+      const inner = inProcessExecutor(ctx, mine, rain);
+      return { run: (js) => (jobs.push(...js), inner.run(js)) };
+    };
+    const w = {
+      ...budget,
+      screenWeighting: 1,
+      screenSelectionTemperature: 0.05,
+      topConfigsExtra: 3,
+    };
+    const a = await analyzeMatchup(ctx, mine, rain, spy(), w, 3);
+    // the opponent's 5 best brings (by its own screening) get more of my screening games
+    const best = new Set(a.screening.theirs.slice(0, 5).map((x) => x.config.join()));
+    const mineScreen = jobs.slice(90 * 3, 90 * 3 * 2);
+    const share = mineScreen.filter((j) => best.has(j.b.join())).length / mineScreen.length;
+    expect(share).toBeGreaterThan(2 * (5 / 90)); // uniform would be 5/90
+    // extras: between K and K + 3 rows, each extra's upper CI reaches the K-th's lower bound
+    expect(a.matrix.mine.length).toBeGreaterThanOrEqual(2);
+    expect(a.matrix.mine.length).toBeLessThanOrEqual(5);
+    const floor = a.screening.mine[1]!.ci[0];
+    for (const x of a.screening.mine.slice(2, a.matrix.mine.length))
+      expect(x.ci[1]).toBeGreaterThanOrEqual(floor);
+    jobs.length = 0;
+    expect(await analyzeMatchup(ctx, mine, rain, spy(), w, 3)).toEqual(a);
+  }, 120_000);
+});
+
 describe("battle tracing", () => {
   it("records decisions with probabilities, parses events, and matches the untraced result", async () => {
     const { traceBattle } = await import("../src/index.js");

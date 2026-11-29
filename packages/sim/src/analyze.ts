@@ -1,7 +1,7 @@
 import type { PokemonSet } from "@ca/schema";
 import { maximin, solveZeroSum, wilson } from "./game.js";
 import type { JointOption } from "./policy.js";
-import { mixSeed } from "./rng.js";
+import { mixSeed, Rng } from "./rng.js";
 import {
   allConfigs,
   simulate,
@@ -49,6 +49,15 @@ export interface Budget {
   turnOptions: number;
   turnRollouts: number;
   fictitiousIterations: number;
+  /**
+   * R-7: when 1, my brings are screened against the opponent's brings drawn in proportion to
+   * exp(their screening win rate / screenSelectionTemperature) (how likely they are to bring it),
+   * instead of a fixed rotation. 0 = the rotation.
+   */
+  screenWeighting?: number;
+  screenSelectionTemperature?: number;
+  /** R-7: up to this many more brings join the matrix when their screening CI overlaps the K-th's */
+  topConfigsExtra?: number;
 }
 
 export function budgetFrom(params: Record<string, number>, scale = 1): Budget {
@@ -65,6 +74,9 @@ export function budgetFrom(params: Record<string, number>, scale = 1): Budget {
     turnOptions: Math.max(2, Math.round(get("turnOptions"))),
     turnRollouts: s("turnRollouts"),
     fictitiousIterations: get("fictitiousIterations"),
+    screenWeighting: params["screenWeighting"] ?? 0,
+    screenSelectionTemperature: params["screenSelectionTemperature"] ?? 0.1,
+    topConfigsExtra: Math.max(0, Math.round(params["topConfigsExtra"] ?? 0)),
   };
 }
 
@@ -159,26 +171,6 @@ export async function analyzeMatchup(
   let battles = 0;
 
   // 1) screening
-  const screenJobs: BattleJob[] = [];
-  myConfigs.forEach((c, i) => {
-    for (let k = 0; k < budget.screenBattles; k++)
-      screenJobs.push({
-        a: c,
-        b: theirConfigs[(i * 7 + k * 13) % theirConfigs.length]!,
-        seed: mixSeed(seed, 1, i, k),
-      });
-  });
-  theirConfigs.forEach((c, i) => {
-    for (let k = 0; k < budget.screenBattles; k++)
-      screenJobs.push({
-        a: myConfigs[(i * 11 + k * 17) % myConfigs.length]!,
-        b: c,
-        seed: mixSeed(seed, 2, i, k),
-      });
-  });
-  onProgress?.("screening", 0, screenJobs.length);
-  const screenRes = await exec.run(screenJobs);
-  battles += screenRes.length;
   const n = budget.screenBattles;
   const stat = (
     team: readonly PokemonSet[],
@@ -188,18 +180,76 @@ export async function analyzeMatchup(
   ): ConfigStat => ({ config: c, species: speciesOf(team, c), ...rateOf(rs, side) });
   const sortStats = (xs: ConfigStat[]) =>
     xs.sort((a, b) => b.rate - a.rate || a.config.join().localeCompare(b.config.join()));
+  const theirJobs: BattleJob[] = [];
+  theirConfigs.forEach((c, i) => {
+    for (let k = 0; k < budget.screenBattles; k++)
+      theirJobs.push({
+        a: myConfigs[(i * 11 + k * 17) % myConfigs.length]!,
+        b: c,
+        seed: mixSeed(seed, 2, i, k),
+      });
+  });
+  /** opponent bring for my config i, game k */
+  let opponentFor = (i: number, k: number) => theirConfigs[(i * 7 + k * 13) % theirConfigs.length]!;
+  let myRes: BattleResult[];
+  let theirRes: BattleResult[];
+  if (budget.screenWeighting === 1) {
+    // R-7: screen the opponent first, then face my brings with its likely brings
+    onProgress?.("screening", 0, theirJobs.length + myConfigs.length * n);
+    theirRes = await exec.run(theirJobs);
+    const rates = theirConfigs.map((_, i) => rateOf(theirRes.slice(i * n, (i + 1) * n), 1).rate);
+    const max = Math.max(...rates);
+    const w = rates.map((r) =>
+      Math.exp((r - max) / Math.max(1e-6, budget.screenSelectionTemperature ?? 0.1)),
+    );
+    const total = w.reduce((a, x) => a + x, 0);
+    const cum: number[] = [];
+    w.reduce((a, x, i) => ((cum[i] = (a + x) / total), a + x), 0);
+    // systematic sampling: n evenly spaced quantiles from a per-config random offset
+    opponentFor = (i, k) => {
+      const u = (new Rng(mixSeed(seed, 5, i)).next() + k) / n;
+      const j = cum.findIndex((c) => u < c);
+      return theirConfigs[j < 0 ? theirConfigs.length - 1 : j]!;
+    };
+    const myJobs: BattleJob[] = [];
+    myConfigs.forEach((c, i) => {
+      for (let k = 0; k < n; k++)
+        myJobs.push({ a: c, b: opponentFor(i, k), seed: mixSeed(seed, 1, i, k) });
+    });
+    myRes = await exec.run(myJobs);
+  } else {
+    const myJobs: BattleJob[] = [];
+    myConfigs.forEach((c, i) => {
+      for (let k = 0; k < n; k++)
+        myJobs.push({ a: c, b: opponentFor(i, k), seed: mixSeed(seed, 1, i, k) });
+    });
+    onProgress?.("screening", 0, myJobs.length + theirJobs.length);
+    const all = await exec.run([...myJobs, ...theirJobs]);
+    myRes = all.slice(0, myJobs.length);
+    theirRes = all.slice(myJobs.length);
+  }
+  battles += myRes.length + theirRes.length;
   const myScreen = sortStats(
-    myConfigs.map((c, i) => stat(mine, c, screenRes.slice(i * n, (i + 1) * n), 0)),
+    myConfigs.map((c, i) => stat(mine, c, myRes.slice(i * n, (i + 1) * n), 0)),
   );
-  const off = myConfigs.length * n;
   const theirScreen = sortStats(
-    theirConfigs.map((c, i) => stat(theirs, c, screenRes.slice(off + i * n, off + (i + 1) * n), 1)),
+    theirConfigs.map((c, i) => stat(theirs, c, theirRes.slice(i * n, (i + 1) * n), 1)),
   );
 
   // 2) top-K matrix
   const K = budget.topConfigs;
-  const myTop = myScreen.slice(0, K);
-  const theirTop = theirScreen.slice(0, K);
+  /** top K, plus up to topConfigsExtra more whose CI reaches the K-th's lower bound (R-7) */
+  const topOf = (xs: ConfigStat[]) => {
+    const top = xs.slice(0, K);
+    const floor = top.at(-1)?.ci[0] ?? 0;
+    const extra = xs
+      .slice(K)
+      .filter((x) => x.ci[1] >= floor)
+      .slice(0, budget.topConfigsExtra ?? 0);
+    return [...top, ...extra];
+  };
+  const myTop = topOf(myScreen);
+  const theirTop = topOf(theirScreen);
   const matrixJobs: BattleJob[] = [];
   myTop.forEach((a, i) =>
     theirTop.forEach((b, j) => {

@@ -146,6 +146,9 @@
     "fakeOutBlockCheck": 1,
     "searchMode": 0,
     "matrixWidth": 6,
-    "matrixRollouts": 8
+    "matrixRollouts": 8,
+    "screenWeighting": 0,
+    "screenSelectionTemperature": 0.1,
+    "topConfigsExtra": 0
   }
 }
