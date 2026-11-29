@@ -212,6 +212,6 @@ footer{font-size:11.5px;color:var(--muted);line-height:1.6}
 <div class="res ${log.result.winner === 0 ? "win" : "lose"}">${res}（${log.result.turns}ターン、残り ${log.result.remaining[0]} 対 ${log.result.remaining[1]}）</div>
 <div class="sub">自分の選出: ${log.brought[0].map(sp).join("・")} ／ 相手の選出: ${log.brought[1].map(sp).join("・")}（それぞれ先頭2匹が先発）</div>
 ${turns}
-<footer>評価値＝その行動の見込みの点数（行動AIの計算）。攻撃技は「相手に与える予想ダメージ（相手の最大HPに対する割合、命中率込み）」、倒せそうなら +${p("koBonus")}。まもるは基本 ${p("protectBase")}＋倒されそうなほど加点、連続だと −${p("protectRepeatPenalty")}。おいかぜ ${p("tailwindValue")}、トリックルーム ${p("trickRoomValue")}、ねこだまし +${p("fakeOutValue")}（初回のみ）。<br>選ぶ確率＝評価値の差を温度（自分 ${p("selfTemperature")}、相手 ${p("temperature")}）で確率に変えたもの（ソフトマックス）。温度が低いほど評価の高い行動に集中する。高い評価の行動ほど選ばれやすいが、低い行動も一定の確率で選ぶ（相手の読み・ブレを表すため）。ダメージ・行動順・急所・命中は対戦エンジン（Pokémon Showdown の Champions ルール）が決める。</footer>
+<footer>評価値＝その行動の見込みの点数（行動AIの計算）。攻撃技は「相手に与える予想ダメージ（相手の最大HPに対する割合、命中率込み）」、倒せそうなら +${p("koBonus")}。まもるは基本 ${p("protectBase")}＋倒されそうなほど加点、連続だと −${p("protectRepeatPenalty")}。おいかぜ ${p("tailwindValue")}、トリックルーム ${p("trickRoomValue")}、ねこだまし +${p("fakeOutValue")}（初回のみ）。<br>選ぶ確率＝評価値の差を温度（両者とも ${p("temperature")}）で確率に変えたもの（ソフトマックス）。温度が低いほど評価の高い行動に集中する。高い評価の行動ほど選ばれやすいが、低い行動も一定の確率で選ぶ（相手の読み・ブレを表すため）。ダメージ・行動順・急所・命中は対戦エンジン（Pokémon Showdown の Champions ルール）が決める。</footer>
 </main></body></html>`;
 }

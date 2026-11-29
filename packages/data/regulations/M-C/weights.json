@@ -109,7 +109,7 @@
     "turnOptions": 6,
     "turnRollouts": 32,
     "fictitiousIterations": 4000,
-    "selfTemperature": 0.12,
+    "searchRolloutTemperature": 0.12,
     "searchWidth": 40,
     "searchStage1": 4,
     "searchKeep1": 8,
@@ -143,6 +143,9 @@
     "foeProtectBase": 0,
     "foeProtectThreatBonus": 0,
     "foeProtectRepeatFactor": 0.3,
-    "fakeOutBlockCheck": 1
+    "fakeOutBlockCheck": 1,
+    "searchMode": 0,
+    "matrixWidth": 6,
+    "matrixRollouts": 8
   }
 }

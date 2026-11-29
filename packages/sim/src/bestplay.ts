@@ -1,7 +1,7 @@
 import type { PokemonSet } from "@ca/schema";
 import { engineTags } from "@ca/data";
-import { wilson } from "./game.js";
-import { chooseFor, searchCandidates, type JointOption } from "./policy.js";
+import { solveZeroSum, wilson } from "./game.js";
+import { chooseFor, keyJointOptions, searchCandidates, type JointOption } from "./policy.js";
 import {
   restore,
   reseed,
@@ -28,6 +28,13 @@ export interface SearchOptions {
   options: number;
   /** successive halving: rollouts per candidate in each stage and how many survive to the next */
   stages: { rollouts: number; keep: number }[];
+  /**
+   * R-6 "matrix": each turn, my `width` candidates × the opponent's `width` candidates are played
+   * out `rollouts` times each, the table is solved as a zero-sum game and both sides sample their
+   * action from the equilibrium (neither side assumes the other follows the heuristic).
+   * Omitted: successive halving against the heuristic opponent (the original mode).
+   */
+  matrix?: { width: number; rollouts: number; iterations: number };
 }
 
 /** Read the search budget from weights.json `simulation` (searchWidth, searchStageN / searchKeepN). */
@@ -45,7 +52,15 @@ export function searchOptionsFrom(params: Record<string, number>, scale = 1): Se
     });
   }
   if (stages.length === 0) throw new Error("weights.simulation.searchStage1 is missing");
-  return { options: req("searchWidth"), stages };
+  const matrix =
+    params["searchMode"] === 1
+      ? {
+          width: req("matrixWidth"),
+          rollouts: Math.max(1, Math.round(req("matrixRollouts") * scale)),
+          iterations: req("fictitiousIterations"),
+        }
+      : undefined;
+  return { options: req("searchWidth"), stages, ...(matrix ? { matrix } : {}) };
 }
 
 /**
@@ -65,7 +80,7 @@ export function evaluateCandidates(
 ): WhatIfOption[] {
   // Playouts are symmetric: both sides use the same (lower) temperature so neither side's
   // evaluation is biased by a stronger/weaker continuation policy.
-  const T = ctxIn.params["selfTemperature"] ?? ctxIn.params["temperature"];
+  const T = ctxIn.params["searchRolloutTemperature"] ?? ctxIn.params["temperature"];
   const ctx: SimContext = {
     ...ctxIn,
     params: { ...ctxIn.params, ...(T !== undefined ? { temperature: T } : {}) },
@@ -147,6 +162,51 @@ export function successiveHalving(
   }));
 }
 
+/** Rollout context: both sides at the search's (symmetric) rollout temperature. */
+function rolloutCtx(ctxIn: SimContext): SimContext {
+  const T = ctxIn.params["searchRolloutTemperature"] ?? ctxIn.params["temperature"];
+  return { ...ctxIn, params: { ...ctxIn.params, ...(T !== undefined ? { temperature: T } : {}) } };
+}
+
+/**
+ * R-6: my × opponent candidate table from one state; cell = side 0's win rate when side 0 plays
+ * `mine[i]` and side 1 plays `theirs[j]` this turn (then the heuristic plays on).
+ */
+export function payoffMatrix(
+  ctxIn: SimContext,
+  state: Snapshot,
+  mine: JointOption[],
+  theirs: JointOption[],
+  rollouts: number,
+  seed: number,
+): number[][] {
+  const ctx = rolloutCtx(ctxIn);
+  return mine.map((a, i) =>
+    theirs.map((c, j) => {
+      let wins = 0;
+      for (let k = 0; k < rollouts; k++) {
+        const clone = restore(state);
+        const rs = mixSeed(seed, i, j, k);
+        reseed(clone, rs);
+        if (!clone.choose("p1", a.choice)) clone.choose("p1", "default");
+        if (!clone.choose("p2", c.choice)) clone.choose("p2", "default");
+        const r = playOut(ctx, clone, rs);
+        wins += r.winner === 0 ? 1 : r.winner === null ? 0.5 : 0;
+      }
+      return wins / rollouts;
+    }),
+  );
+}
+
+function sample(probs: number[], rng: Rng): number {
+  let r = rng.next();
+  for (let i = 0; i < probs.length; i++) {
+    r -= probs[i]!;
+    if (r <= 0) return i;
+  }
+  return probs.length - 1;
+}
+
 /** Highest win rate; ties go to the candidate the heuristic ranked higher (earlier). */
 function pickBest(xs: WhatIfOption[]): number {
   let best = 0;
@@ -188,6 +248,55 @@ export function playBestBattle(
       const turn = battle.turn;
       onProgress?.(turn);
       const state = snap(battle);
+      if (opts.matrix) {
+        const m = opts.matrix;
+        const cands = ([0, 1] as const).map((s) =>
+          keyJointOptions(battle, battle.sides[s], tags, ctx.params, m.width),
+        );
+        const pay = payoffMatrix(
+          ctx,
+          state,
+          cands[0]!,
+          cands[1]!,
+          m.rollouts,
+          mixSeed(seed, 0x6d, turn),
+        );
+        const eq = solveZeroSum(pay, m.iterations);
+        const pick = [sample(eq.row, rng), sample(eq.col, rng)] as const;
+        const label = (s: 0 | 1): WhatIfOption[] => {
+          const side = battle.sides[s];
+          const active = side.active.map((x) => (x && !x.fainted ? x.species.id : ""));
+          return cands[s]!.map((c, i) => {
+            // expected win rate of this option against the other side's equilibrium mix
+            const v =
+              s === 0
+                ? pay[i]!.reduce((a, x, j) => a + x * eq.col[j]!, 0)
+                : 1 - pay.reduce((a, row, r) => a + row[i]! * eq.row[r]!, 0);
+            const games = m.rollouts * cands[1 - s]!.length;
+            return {
+              choice: c.choice,
+              slots: c.slots.map((sl, si) => ({
+                species: active[si] ?? "",
+                ...(sl.moveId ? { moveId: sl.moveId } : {}),
+                ...(sl.targetSpecies ? { targetSpecies: sl.targetSpecies } : {}),
+                mega: sl.choice.endsWith(" mega"),
+              })),
+              winRate: v,
+              games,
+              ci: wilson(v * games, games),
+              chosen: i === pick[s],
+              eqProb: (s === 0 ? eq.row : eq.col)[i]!,
+            };
+          });
+        };
+        mine.set(turn, label(0));
+        theirs.set(turn, label(1));
+        for (const s of [0, 1] as const) {
+          const id = s === 0 ? "p1" : "p2";
+          if (!battle.choose(id, cands[s]![pick[s]]!.choice)) battle.choose(id, "default");
+        }
+        continue;
+      }
       const evals = ([0, 1] as const).map((s) => {
         const side = battle.sides[s];
         const cands = searchCandidates(battle, side, tags, ctx.params, opts.options);
@@ -258,7 +367,9 @@ export function playBestBattle(
     brought: [ca.map((i) => a[i]!.species), cb.map((i) => b[i]!.species)],
     members,
     turns,
-    rollouts: opts.stages.reduce((x, st) => x + st.rollouts, 0),
-    mode: "best",
+    rollouts: opts.matrix
+      ? opts.matrix.rollouts
+      : opts.stages.reduce((x, st) => x + st.rollouts, 0),
+    mode: opts.matrix ? "matrix" : "best",
   };
 }

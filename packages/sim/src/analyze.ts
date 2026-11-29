@@ -114,6 +114,8 @@ export interface TurnOneAnalysis {
 
 export interface MatchupAnalysis {
   budget: Budget;
+  /** randomness of both sides' play (same for both: neither seat is favoured) */
+  temperature: number;
   battles: number;
   screening: { mine: ConfigStat[]; theirs: ConfigStat[] };
   matrix: { mine: ConfigStat["species"][]; theirs: ConfigStat["species"][]; cells: Rate[][] };
@@ -263,6 +265,7 @@ export async function analyzeMatchup(
 
   return {
     budget,
+    temperature: ctx.params["temperature"] ?? 0,
     battles,
     screening: { mine: myScreen, theirs: theirScreen },
     matrix: { mine: myTop.map((x) => x.species), theirs: theirTop.map((x) => x.species), cells },

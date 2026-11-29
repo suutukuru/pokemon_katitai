@@ -38,7 +38,7 @@ export function formatAnalysis(a: MatchupAnalysis, regulation: string): string[]
     `シミュレーション ${a.battles}戦（レギュレーション ${regulation}、対戦エンジン: Pokémon Showdown の Champions ルール）`,
   );
   out.push(
-    "※ 両者とも同じ確率的なAIで行動します。相手の実際の動きとは異なる可能性があります（推測を含む）。",
+    `※ 両者とも同じ確率的なAI（同じランダムさ: 温度 ${a.temperature}）で行動します。相手の実際の動きとは異なる可能性があります（推測を含む）。`,
   );
   out.push("\n■ 選出と初手（全組み合わせの予備戦、上位）");
   for (const s of a.screening.mine.slice(0, 5))

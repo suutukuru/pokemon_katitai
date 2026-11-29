@@ -49,6 +49,8 @@ export interface WhatIfOption {
   chosen: boolean;
   /** search stage reached (successive halving), best-play mode only */
   stage?: number;
+  /** probability of this option in the turn's equilibrium (matrix mode only) */
+  eqProb?: number;
 }
 
 export interface ReplayTurn {
@@ -70,7 +72,7 @@ export interface ReplayData {
   turns: ReplayTurn[];
   rollouts: number;
   /** "sampled": AI policy game with what-if analysis; "best": both sides pick their highest win-rate action. */
-  mode?: "sampled" | "best";
+  mode?: "sampled" | "best" | "matrix";
 }
 
 /**

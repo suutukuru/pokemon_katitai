@@ -405,7 +405,14 @@ try {
         });
         io.err(`… 選出決定: ${opp.label}`);
       }
-      const search = searchOptionsFrom(env.pack.weights.simulation, Number(opt("think", "1")));
+      // --matrix: both sides choose from the equilibrium of my × their candidates (R-6)
+      const search = searchOptionsFrom(
+        {
+          ...env.pack.weights.simulation,
+          ...(args.includes("--matrix") ? { searchMode: 1 } : {}),
+        },
+        Number(opt("think", "1")),
+      );
       const wi = args.indexOf("--workers");
       const datas = await runBestPlayPool(
         env.pack.id,

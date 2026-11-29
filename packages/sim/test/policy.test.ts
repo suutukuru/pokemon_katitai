@@ -354,3 +354,57 @@ describe("R-3: the foe's likely actions", () => {
     expect(fo()).toEqual([]);
   });
 });
+
+describe("R-6: fair search", () => {
+  it("swapping seats: A's win rate as p1 + B's win rate as p1 ≈ 100%", async () => {
+    const { simulate } = await import("../src/index.js");
+    const N = 150;
+    let ab = 0;
+    let ba = 0;
+    for (let s = 0; s < N; s++) {
+      const r1 = simulate(ctx, mine, rain, [0, 1, 2, 5], [0, 1, 2, 3], s);
+      ab += r1.winner === 0 ? 1 : r1.winner === null ? 0.5 : 0;
+      const r2 = simulate(ctx, rain, mine, [0, 1, 2, 3], [0, 1, 2, 5], s);
+      ba += r2.winner === 0 ? 1 : r2.winner === null ? 0.5 : 0;
+    }
+    // ±0.12 ≈ 2.5 standard deviations of the sum at N = 150
+    expect(Math.abs((ab + ba) / N - 1)).toBeLessThan(0.12);
+  }, 120_000);
+
+  it("key options: the best Protect / speed control / switch joint is always among the candidates", async () => {
+    const { keyJointOptions, jointOptions } = await import("../src/index.js");
+    const b = fresh();
+    for (const side of b.sides) {
+      const top = jointOptions(b, side, tags, ctx.params, 3);
+      const key = keyJointOptions(b, side, tags, ctx.params, 3);
+      expect(key).toHaveLength(3);
+      const kinds = slotOptions(b, side, 0, side.activeRequest!, tags, ctx.params).map(
+        (o) => o.kind,
+      );
+      if (kinds.includes("protect"))
+        expect(key.some((j) => j.slots.some((s) => s.kind === "protect"))).toBe(true);
+      if (kinds.includes("switch"))
+        expect(key.some((j) => j.slots.some((s) => s.kind === "switch"))).toBe(true);
+      expect(top[0]!.score).toBeGreaterThanOrEqual(key[0]!.score);
+    }
+  });
+
+  it("matrix search: both sides sample from the turn's equilibrium; deterministic", async () => {
+    const { playBestBattle } = await import("../src/index.js");
+    const opts = {
+      options: 4,
+      stages: [{ rollouts: 1, keep: 1 }],
+      matrix: { width: 3, rollouts: 1, iterations: 200 },
+    };
+    const run = () => playBestBattle(ctx, mine, rain, [0, 1, 2, 5], [0, 1, 2, 3], 2, opts);
+    const r = run();
+    expect(r.mode).toBe("matrix");
+    const t1 = r.turns.find((t) => t.whatIf)!;
+    for (const list of [t1.whatIf!, t1.whatIfOpp!]) {
+      expect(list.filter((w) => w.chosen)).toHaveLength(1);
+      expect(list.reduce((a, w) => a + (w.eqProb ?? 0), 0)).toBeCloseTo(1);
+      for (const w of list) expect(w.winRate).toBeGreaterThanOrEqual(0);
+    }
+    expect(run()).toEqual(r);
+  }, 120_000);
+});

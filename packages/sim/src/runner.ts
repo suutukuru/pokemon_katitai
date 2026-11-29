@@ -2,7 +2,7 @@ import type { GameSpec, PokemonSet, ResolvedPack } from "@ca/schema";
 import { engineTags } from "@ca/data";
 import {
   chooseFor,
-  jointOptions,
+  keyJointOptions,
   type DecisionTrace,
   type JointOption,
   type PolicyParams,
@@ -128,8 +128,8 @@ export function turnOneOptions(
   const battle = startBattle(ctx, a, b, ca, cb, 1);
   const tags = engineTags();
   return [
-    jointOptions(battle, battle.sides[0], tags, ctx.params, limit),
-    jointOptions(battle, battle.sides[1], tags, ctx.params, limit),
+    keyJointOptions(battle, battle.sides[0], tags, ctx.params, limit),
+    keyJointOptions(battle, battle.sides[1], tags, ctx.params, limit),
   ];
 }
 

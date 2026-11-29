@@ -280,7 +280,7 @@ describe("battle report", () => {
     expect(html).toContain("✔ ねっぷう（メガ）");
     expect(html).toContain("1.23");
     expect(html).toContain("90%");
-    expect(html).toContain("相手 0.35");
+    expect(html).toContain("両者とも 0.35");
   });
 });
 

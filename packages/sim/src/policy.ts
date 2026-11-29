@@ -750,11 +750,12 @@ export function switchChoice(
   return best;
 }
 
-/** My side (p1) plays its best guess with less randomness; the opponent keeps `temperature`. */
-export function sideTemperature(sideId: "p1" | "p2", params: PolicyParams): number {
-  return sideId === "p1" && params["selfTemperature"] !== undefined
-    ? params["selfTemperature"]
-    : p(params, "temperature");
+/**
+ * R-6: both sides play with the same randomness (`temperature`), so neither seat is favoured in
+ * the bring matrix or the turn-1 table (it used to be lower for p1 = my side).
+ */
+export function sideTemperature(_sideId: "p1" | "p2", params: PolicyParams): number {
+  return p(params, "temperature");
 }
 
 /** A joint action with its probability under the policy. */
@@ -850,6 +851,39 @@ export function jointOptions(
   const req = side.activeRequest;
   if (!req?.active) return [];
   return enumerateJoints(b, side, req, tags, params).sort(byScore).slice(0, limit);
+}
+
+/**
+ * R-6: the `limit` best joint actions, but always including the best joint action that uses
+ * Protect, one that uses speed control and one that switches (when legal), so options the
+ * heuristic ranks low are still compared in the turn-1 table and the matrix search.
+ */
+export function keyJointOptions(
+  b: PsBattle,
+  side: PsSide,
+  tags: EngineTags,
+  params: PolicyParams,
+  limit: number,
+): JointOption[] {
+  const req = side.activeRequest;
+  if (!req?.active) return [];
+  const all = enumerateJoints(b, side, req, tags, params).sort(byScore);
+  const kinds: ((s: SlotOption) => boolean)[] = [
+    (s) => s.kind === "protect",
+    (s) => !!s.moveId && !!tags.moves.speedControl[s.moveId],
+    (s) => s.kind === "switch",
+  ];
+  const picked = new Map<string, JointOption>();
+  for (const k of kinds) {
+    if (picked.size >= limit) break;
+    const best = all.find((j) => j.slots.some(k));
+    if (best) picked.set(best.choice, best);
+  }
+  for (const j of all) {
+    if (picked.size >= limit) break;
+    picked.set(j.choice, j);
+  }
+  return [...picked.values()].sort(byScore);
 }
 
 /**

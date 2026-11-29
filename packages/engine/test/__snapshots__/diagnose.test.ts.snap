@@ -2,7 +2,7 @@
 
 exports[`phase 3 acceptance: three teams → evidence-backed findings sorted by severity > golden: findings are stable (snapshot) 1`] = `
 {
-  "contentHash": "5d3bc33146b793cc",
+  "contentHash": "5885b0fe2920f49d",
   "sample-rain": {
     "findings": [
       "minor support.intimidate.missing {"count":0}",
