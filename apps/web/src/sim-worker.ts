@@ -6,15 +6,38 @@ import {
   dexWithNewSpecies,
   displayName,
   gameSpec,
+  learnset,
   loadPack,
   parseUsageSnapshot,
 } from "@ca/data";
-import type { PokemonSet, UsageSnapshot } from "@ca/schema";
+import { ChampionsCalc } from "@ca/calc";
+import {
+  NatureSchema,
+  PokemonSetSchema,
+  STAT_IDS,
+  type PokemonSet,
+  type UsageSnapshot,
+} from "@ca/schema";
 import { MECHANIC_IDS } from "@ca/engine";
 import { formatShowdown, parseShowdown } from "@ca/ingest";
-import { analyzeMatchup, budgetFrom, inProcessExecutor, simContext, type Budget } from "@ca/sim";
+import {
+  analyzeMatchup,
+  budgetFrom,
+  Dex,
+  inProcessExecutor,
+  simContext,
+  type Budget,
+} from "@ca/sim";
 import { packSource } from "./bundled";
-import type { CandidateInfo, SimLevel, SimRequest, SimResponse } from "./sim-protocol";
+import type {
+  BuilderLists,
+  CandidateInfo,
+  EditSet,
+  SimLevel,
+  SimRequest,
+  SimResponse,
+  SpeciesOptions,
+} from "./sim-protocol";
 
 const post = (m: SimResponse) => (self as unknown as Worker).postMessage(m);
 
@@ -88,15 +111,129 @@ const info = (s: PokemonSet, source: string): CandidateInfo => ({
   source,
 });
 
+const STAT_JA: Record<string, string> = {
+  hp: "HP",
+  atk: "こうげき",
+  def: "ぼうぎょ",
+  spa: "とくこう",
+  spd: "とくぼう",
+  spe: "すばやさ",
+};
+const jaSort = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "ja");
+const toSet = (s: PokemonSet): EditSet => ({
+  species: s.species,
+  ...(s.item ? { item: s.item } : {}),
+  ability: s.ability,
+  nature: s.nature,
+  sp: { ...s.sp },
+  moves: [...s.moves],
+});
+const fromSet = (s: EditSet): PokemonSet =>
+  PokemonSetSchema.parse({
+    ...s,
+    moves: s.moves.filter(Boolean).length ? s.moves.filter(Boolean) : ["protect"],
+  });
+interface PsLookup {
+  species: { get(id: string): { abilities: Record<string, string> } };
+  natures: { get(id: string): { plus?: string; minus?: string } };
+}
+const psDex = () => (Dex as unknown as { mod(m: string): PsLookup }).mod("champions");
+
+function builderLists(regulationId: string): BuilderLists {
+  const pack = packOf(regulationId);
+  const spec = gameSpec();
+  return {
+    species: pack.legal.species
+      .map((id) => ({ id, name: displayName("species", id), en: displayName("species", id, "en") }))
+      .sort(jaSort),
+    items: pack.legal.items.map((id) => ({ id, name: displayName("items", id) })).sort(jaSort),
+    natures: NatureSchema.options.map((n) => {
+      const x = psDex().natures.get(n);
+      return {
+        id: n,
+        name: displayName("natures", n.toLowerCase()),
+        ...(x.plus ? { plus: x.plus } : {}),
+        ...(x.minus ? { minus: x.minus } : {}),
+      };
+    }),
+    stats: STAT_IDS.map((id) => ({ id, name: STAT_JA[id] ?? id })),
+    sp: { total: spec.statPoints.total.value, perStat: spec.statPoints.perStat.value },
+  };
+}
+
+async function speciesOptions(
+  regulationId: string,
+  species: string,
+  usedItems: string[],
+): Promise<SpeciesOptions> {
+  const pack = packOf(regulationId);
+  const usage = await usageFor(regulationId);
+  const dex = dexWithNewSpecies(baseDex(), pack.overrides.newSpecies);
+  const d = usage?.entries.find((e) => e.species === species && e.distributions)?.distributions;
+  const share = (xs: { id: string; share: number }[] | undefined, id: string) =>
+    xs?.find((x) => x.id === id)?.share ?? 0;
+  const banned = new Set(pack.legal.bannedMoves);
+  const moves = (learnset(species) ?? [])
+    .filter((m) => !banned.has(m))
+    .map((id) => ({ id, name: displayName("moves", id), share: share(d?.moves, id) }))
+    .sort((a, b) => b.share - a.share || jaSort(a, b));
+  const items = pack.legal.items
+    .map((id) => ({ id, name: displayName("items", id), share: share(d?.items, id) }))
+    .sort((a, b) => b.share - a.share || jaSort(a, b));
+  const abilities = [...new Set(Object.values(psDex().species.get(species).abilities))]
+    .map((n) => ({ id: n.toLowerCase().replace(/[^a-z0-9]+/g, ""), name: "" }))
+    .map((a) => ({ ...a, name: displayName("abilities", a.id) }));
+  const usual = usage ? candidateSet(species, usage, dex, new Set(usedItems)) : undefined;
+  const common: EditSet = usual
+    ? toSet(usual)
+    : {
+        species,
+        ability: abilities[0]?.id ?? "",
+        nature: "Hardy",
+        sp: Object.fromEntries(STAT_IDS.map((k) => [k, 0])),
+        moves: moves.slice(0, 4).map((m) => m.id),
+      };
+  return {
+    species,
+    abilities,
+    moves,
+    items,
+    common,
+    commonSource: usual ? (usage?.source.title ?? "") : "",
+  };
+}
+
 self.onmessage = async (ev: MessageEvent<SimRequest>) => {
   const req = ev.data;
   try {
+    if (req.type === "builder") {
+      post({ type: "builder", id: req.id, lists: builderLists(req.regulationId) });
+      return;
+    }
+    if (req.type === "species") {
+      post({
+        type: "species",
+        id: req.id,
+        options: await speciesOptions(req.regulationId, req.species, req.usedItems),
+      });
+      return;
+    }
+    if (req.type === "stats") {
+      const calc = new ChampionsCalc(packOf(req.regulationId), gameSpec());
+      post({ type: "stats", id: req.id, stats: { ...calc.stats({ set: fromSet(req.set) }) } });
+      return;
+    }
+    if (req.type === "format") {
+      post({ type: "format", id: req.id, text: formatShowdown(req.sets.map(fromSet)) + "\n" });
+      return;
+    }
     if (req.type === "inspect") {
       const r = parse(req.text, req.regulationId);
       const { out } = await candidates(req.regulationId, req.opponents);
       post({
         type: "inspect",
         id: req.id,
+        sets: r.members.map(toSet),
         members: r.members.map((m) => ({
           species: m.species,
           name: displayName("species", m.species),

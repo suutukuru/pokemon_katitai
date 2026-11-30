@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MY_TEAMS, OPPONENT_GROUPS } from "./sim-data";
+import { MemberEditor } from "./MemberEditor";
+import { loadSaved, saveAll, type SavedTeam } from "./storage";
 import type {
+  BuilderLists,
   CandidateInfo,
+  EditSet,
   MemberInfo,
   SimLevel,
   SimRequest,
@@ -80,23 +84,27 @@ function usePool() {
     },
     [],
   );
-  return {
-    ask: (req: SimRequestBody) => call((helper.current ??= make()), req),
-    /** run every request across workers; onDone as each finishes */
-    runAll: async (reqs: SimRequestBody[], onDone: (i: number, r: SimResponse) => void) => {
-      const n = Math.max(1, Math.min(4, navigator.hardwareConcurrency || 2, reqs.length));
-      while (pool.current.length < n) pool.current.push(make());
-      let next = 0;
-      await Promise.all(
-        pool.current.slice(0, n).map(async (w) => {
-          while (next < reqs.length) {
-            const i = next++;
-            onDone(i, await call(w, reqs[i]!));
-          }
-        }),
-      );
-    },
-  };
+  // stable across renders (the editor's live stats depend on `ask`)
+  return useMemo(
+    () => ({
+      ask: (req: SimRequestBody) => call((helper.current ??= make()), req),
+      /** run every request across workers; onDone as each finishes */
+      runAll: async (reqs: SimRequestBody[], onDone: (i: number, r: SimResponse) => void) => {
+        const n = Math.max(1, Math.min(4, navigator.hardwareConcurrency || 2, reqs.length));
+        while (pool.current.length < n) pool.current.push(make());
+        let next = 0;
+        await Promise.all(
+          pool.current.slice(0, n).map(async (w) => {
+            while (next < reqs.length) {
+              const i = next++;
+              onDone(i, await call(w, reqs[i]!));
+            }
+          }),
+        );
+      },
+    }),
+    [],
+  );
 }
 
 export function SimPanel({ initialText }: { initialText: string }) {
@@ -116,6 +124,12 @@ export function SimPanel({ initialText }: { initialText: string }) {
   const [running, setRunning] = useState<{ done: number; total: number } | null>(null);
   const [live, setLive] = useState<(OppResult | null)[]>([]);
   const [runs, setRuns] = useState<Run[]>(() => loadHistory());
+  const [sets, setSets] = useState<EditSet[]>([]);
+  const [lists, setLists] = useState<BuilderLists | null>(null);
+  /** member being edited: an index, or sets.length for a new member */
+  const [editing, setEditing] = useState<number | null>(null);
+  const [saved, setSaved] = useState<SavedTeam[]>(() => loadSaved());
+  const [saveName, setSaveName] = useState("");
   const opponents = useMemo(
     () => (group?.teams ?? []).filter((t) => picked.has(t.id)),
     [group, picked],
@@ -132,6 +146,7 @@ export function SimPanel({ initialText }: { initialText: string }) {
       if (cancelled) return;
       if (r.type === "inspect") {
         setMembers(r.members);
+        setSets(r.sets);
         setCands(r.candidates);
         setIssues(r.issues);
       } else if (r.type === "error") setIssues([r.message]);
@@ -140,6 +155,36 @@ export function SimPanel({ initialText }: { initialText: string }) {
       cancelled = true;
     };
   }, [text, oppPayload, regulationId]);
+
+  useEffect(() => {
+    void pool.ask({ type: "builder", regulationId }).then((r) => {
+      if (r.type === "builder") setLists(r.lists);
+    });
+  }, [regulationId]);
+
+  /** write the edited members back as team text */
+  const commit = async (next: EditSet[]) => {
+    const r = await pool.ask({ type: "format", sets: next });
+    if (r.type === "format") setText(next.length ? r.text : "");
+    setEditing(null);
+  };
+  const saveTeam = () => {
+    const name =
+      saveName.trim() ||
+      members
+        .map((m) => m.name)
+        .slice(0, 3)
+        .join("・") ||
+      "パーティ";
+    const next = [
+      ...saved.filter((t) => t.name !== name),
+      { id: `t${Date.now()}`, name, text, regulationId, savedAt: new Date().toISOString() },
+    ];
+    setSaved(next);
+    saveAll(next);
+    setSaveName("");
+    setNote(`「${name}」を保存しました（診断画面の保存一覧と共通）`);
+  };
 
   const swap = async (out: string, key: string) => {
     if (!key) return;
@@ -252,20 +297,40 @@ export function SimPanel({ initialText }: { initialText: string }) {
             読み込む
             <select
               aria-label="パーティを読み込む"
-              defaultValue=""
+              value=""
               onChange={(e) => {
-                const t = MY_TEAMS.find((x) => x.id === e.target.value);
+                const v = e.target.value;
+                setEditing(null);
+                const t = MY_TEAMS.find((x) => x.id === v);
+                const s = saved.find((x) => x.id === v);
                 if (t) setText(t.text);
-                else if (e.target.value === "__diag") setText(initialText);
+                else if (s) setText(s.text);
+                else if (v === "__diag") setText(initialText);
+                else if (v === "__new") {
+                  setText("");
+                  setEditing(0);
+                }
               }}
             >
               <option value="">選ぶ…</option>
+              <option value="__new">新しく作る（空から）</option>
               <option value="__diag">診断画面の入力</option>
-              {MY_TEAMS.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.id}
-                </option>
-              ))}
+              {saved.length > 0 && (
+                <optgroup label="保存したパーティ">
+                  {saved.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="my-teams">
+                {MY_TEAMS.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.id}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </label>
         </div>
@@ -281,6 +346,13 @@ export function SimPanel({ initialText }: { initialText: string }) {
                   </div>
                 )}
               </div>
+              <button
+                className="small"
+                aria-label={`${m.name} を編集`}
+                onClick={() => setEditing(members.indexOf(m))}
+              >
+                編集
+              </button>
               <select
                 aria-label={`${m.name} を入れ替える`}
                 value=""
@@ -308,6 +380,46 @@ export function SimPanel({ initialText }: { initialText: string }) {
             </li>
           ))}
         </ul>
+        {editing !== null && lists && (
+          <MemberEditor
+            key={`${editing}:${sets[editing]?.species ?? "new"}`}
+            ask={pool.ask}
+            lists={lists}
+            regulationId={regulationId}
+            initial={sets[editing] ?? null}
+            usedItems={sets
+              .filter((_, i) => i !== editing)
+              .map((s) => s.item)
+              .filter((x): x is string => !!x)}
+            teamSpecies={sets.filter((_, i) => i !== editing).map((s) => s.species)}
+            onCancel={() => setEditing(null)}
+            onSave={(s) => {
+              const next = [...sets];
+              next[editing] = s;
+              void commit(next);
+            }}
+            {...(editing < sets.length
+              ? { onRemove: () => void commit(sets.filter((_, i) => i !== editing)) }
+              : {})}
+          />
+        )}
+        {editing === null && sets.length < 6 && (
+          <button className="primary" onClick={() => setEditing(sets.length)}>
+            ＋ ポケモンを追加（{sets.length}/6）
+          </button>
+        )}
+        {sets.length > 0 && (
+          <div className="saverow">
+            <input
+              id="save-name"
+              aria-label="保存する名前"
+              placeholder="名前（例: 晴れパ案1）"
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+            />
+            <button onClick={saveTeam}>このパーティを保存</button>
+          </div>
+        )}
         {issues.length > 0 && <p className="warn">{issues.join(" ／ ")}</p>}
         {note && (
           <p className="warn" role="alert">

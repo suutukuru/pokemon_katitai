@@ -1,6 +1,8 @@
 import {
   I18nNamesSchema,
+  LearnsetsSchema,
   MoveMetaSchema,
+  type Learnsets,
   toID,
   type I18nNames,
   type MoveMeta,
@@ -8,12 +10,19 @@ import {
 } from "@ca/schema";
 import raw from "../i18n/names.json" with { type: "json" };
 import rawMoves from "../base/moves.json" with { type: "json" };
+import rawLearnsets from "../base/learnsets.json" with { type: "json" };
 import rawExtra from "../i18n/names.extra.json" with { type: "json" };
 
 let cachedMoves: MoveMeta | undefined;
 /** Mainline move metadata (accuracy etc.) from PokeAPI; pack overrides apply on top. */
 export function moveMeta(id: string): MoveMeta["moves"][string] | undefined {
   return (cachedMoves ??= MoveMetaSchema.parse(rawMoves)).moves[id];
+}
+
+let cachedLearnsets: Learnsets | undefined;
+/** Moves `species` can learn in Pokémon Champions (base/learnsets.json); undefined if unknown. */
+export function learnset(species: string): readonly string[] | undefined {
+  return (cachedLearnsets ??= LearnsetsSchema.parse(rawLearnsets)).species[toID(species)];
 }
 
 let cached: I18nNames | undefined;

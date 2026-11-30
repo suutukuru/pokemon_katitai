@@ -26,6 +26,7 @@
     "sim": "tsx packages/cli/src/bin.ts sim",
     "sim:meta": "tsx packages/cli/src/bin.ts sim:meta",
     "sim:eval": "tsx packages/cli/src/bin.ts sim:eval",
+    "data:build-learnsets": "tsx packages/cli/src/bin.ts data:build-learnsets",
     "data:import-limitless": "tsx packages/cli/src/bin.ts data:import-limitless",
     "sim:teacher": "tsx packages/cli/src/bin.ts sim:teacher",
     "report:meta": "tsx packages/cli/src/bin.ts report:meta",

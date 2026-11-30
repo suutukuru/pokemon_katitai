@@ -6,6 +6,7 @@ import { metaCommand } from "./meta-commands.js";
 import { runSimMeta, simCommand, simMetaCommand, type SimEnv } from "./sim-commands.js";
 import { simEvalCommand, simTeacherCommand } from "./eval-commands.js";
 import { importLimitlessCommand } from "./limitless-commands.js";
+import { buildLearnsets } from "./learnset-commands.js";
 import { renderMetaReport } from "./report.js";
 import { renderBattleReport } from "./battle-report.js";
 import {
@@ -183,6 +184,9 @@ try {
       break;
     case "data:import-pokedb":
       code = importPokedbCommand(args, io);
+      break;
+    case "data:build-learnsets":
+      code = buildLearnsets(io);
       break;
     case "data:build-i18n":
       code = buildI18n(args, io);

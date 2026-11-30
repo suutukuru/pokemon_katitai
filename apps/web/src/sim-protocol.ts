@@ -2,6 +2,41 @@
 
 export type SimLevel = "fast" | "normal" | "detail";
 
+/** One member as the party builder edits it (IDs; names are looked up for display). */
+export interface EditSet {
+  species: string;
+  item?: string;
+  ability: string;
+  nature: string;
+  sp: Record<string, number>;
+  moves: string[];
+}
+
+export interface Named {
+  id: string;
+  name: string;
+}
+
+/** Lists the builder needs once per regulation. */
+export interface BuilderLists {
+  species: (Named & { en: string })[];
+  items: Named[];
+  natures: (Named & { plus?: string; minus?: string })[];
+  stats: Named[];
+  sp: { total: number; perStat: number };
+}
+
+/** Choices for one species, most used first (usage data), and its most common set. */
+export interface SpeciesOptions {
+  species: string;
+  abilities: Named[];
+  moves: (Named & { share: number })[];
+  items: (Named & { share: number })[];
+  common: EditSet;
+  /** where `common` comes from */
+  commonSource: string;
+}
+
 export interface MemberInfo {
   species: string;
   name: string;
@@ -20,6 +55,10 @@ export interface CandidateInfo {
 
 export type SimRequest =
   | { type: "inspect"; id: number; regulationId: string; text: string; opponents: string[] }
+  | { type: "builder"; id: number; regulationId: string }
+  | { type: "species"; id: number; regulationId: string; species: string; usedItems: string[] }
+  | { type: "stats"; id: number; regulationId: string; set: EditSet }
+  | { type: "format"; id: number; sets: EditSet[] }
   | {
       type: "swap";
       id: number;
@@ -44,9 +83,15 @@ export type SimResponse =
       type: "inspect";
       id: number;
       members: MemberInfo[];
+      /** the members as editable sets */
+      sets: EditSet[];
       candidates: CandidateInfo[];
       issues: string[];
     }
+  | { type: "builder"; id: number; lists: BuilderLists }
+  | { type: "species"; id: number; options: SpeciesOptions }
+  | { type: "stats"; id: number; stats: Record<string, number> }
+  | { type: "format"; id: number; text: string }
   | { type: "swap"; id: number; text: string }
   | {
       type: "matchup";

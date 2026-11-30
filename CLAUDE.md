@@ -60,6 +60,7 @@ pnpm data:import-smogon <chaos.json> --month YYYY-MM  # Smogon 使用率(手動�
 pnpm meta [--from 6] [--to 7] [--top 25] [--teams]  # 上位構築の採用率・組み合わせ・型（既定はレギュレーションのシーズン）
 pnpm data:import-pokedb <dir>                    # pokedb 公開データ(手動で一度だけ保存したJSON)→ teams/pokedb/
 pnpm data:import-limitless <dir> [--out opponents/<大会>] [--event 大会名]  # Limitless の公開チームシート(手動で保存したHTML)→ ポケペースト（SP は使用率で推定）
+pnpm data:build-learnsets                        # 覚える技の表（Showdown の champions mod＋第9世代、進化前込み）→ packages/data/base/learnsets.json
 pnpm web:dev / pnpm web:build                    # Web 画面（診断・期待勝率。対戦エンジンはブラウザ用に束ねて Worker で実行、ADR-0016）
 pnpm web:artifact                                # Web 画面を claude.ai のページ用に出力（dist/artifact.html ＋ assets）
 pnpm e2e                                         # Playwright（Pixel 7 表示、ビルドして preview で実行）

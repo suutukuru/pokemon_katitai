@@ -519,3 +519,106 @@ label.level {
   gap: 6px;
   margin-top: 6px;
 }
+
+/* --- パーティ作成（メンバーの編集） --- */
+.swaplist li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.swaplist li select {
+  grid-column: 1 / -1;
+}
+.editor {
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+  margin: 8px 0;
+}
+.picks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.picks button {
+  min-height: 40px;
+}
+.edgrid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 560px) {
+  .edgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.edmoves,
+.edsp {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.edmoves {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 560px) {
+  .edmoves {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.editor label > input,
+.saverow input {
+  flex: none;
+  width: 100%;
+}
+.edmoves legend,
+.edsp legend {
+  font-size: 0.85rem;
+  color: var(--muted);
+  padding: 0 4px;
+}
+.edmoves select {
+  min-width: 0;
+  width: 100%;
+}
+label.sprow {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr) auto 3em;
+  gap: 6px;
+  align-items: center;
+  flex-direction: row;
+  color: var(--fg);
+  font-size: 0.95rem;
+}
+.sprow input {
+  min-width: 0;
+  flex: none;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.sprow .stat {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.edbtns,
+.saverow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.saverow {
+  margin-top: 8px;
+}
+.saverow input {
+  flex: 1 1 160px;
+}
