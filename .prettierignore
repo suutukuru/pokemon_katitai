@@ -12,3 +12,4 @@ apps/web/playwright-report
 packages/data/teams/pokedb
 packages/data/usage
 packages/ingest/test/fixtures/*.html
+apps/web/src/vendor

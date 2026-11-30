@@ -20,7 +20,7 @@ packages/engine   ルールエンジン（rules/*.ts）、RuleContext、diagnose
 packages/explain  Finding → 日本語（テンプレート）と LLM 出力の数値ガード
 packages/sim      対戦シミュレーション（pokemon-showdown の champions mod）。policy.ts=行動方針、analyze.ts=選出/択の分析、eval.ts=実戦の記録での方針の検証、pool.ts=並列実行(Node)
 packages/cli      reg:* / data:* / team:check / calc（bin.ts が入口。各 *-commands.ts はテスト可能な部分）
-apps/web          React + Vite。診断は Web Worker（src/worker.ts）。パックとサンプルはビルド時に同梱
+apps/web          React + Vite。診断は Web Worker（src/worker.ts）、期待勝率は src/sim-worker.ts（Showdown を scripts/bundle-showdown.mjs で束ねる）。パック・サンプル・my-teams・opponents はビルド時に同梱
 (予定) apps/api
 ```
 
@@ -60,7 +60,8 @@ pnpm data:import-smogon <chaos.json> --month YYYY-MM  # Smogon 使用率(手動�
 pnpm meta [--from 6] [--to 7] [--top 25] [--teams]  # 上位構築の採用率・組み合わせ・型（既定はレギュレーションのシーズン）
 pnpm data:import-pokedb <dir>                    # pokedb 公開データ(手動で一度だけ保存したJSON)→ teams/pokedb/
 pnpm data:import-limitless <dir> [--out opponents/<大会>] [--event 大会名]  # Limitless の公開チームシート(手動で保存したHTML)→ ポケペースト（SP は使用率で推定）
-pnpm web:dev / pnpm web:build                    # Web 画面
+pnpm web:dev / pnpm web:build                    # Web 画面（診断・期待勝率。対戦エンジンはブラウザ用に束ねて Worker で実行、ADR-0016）
+pnpm web:artifact                                # Web 画面を claude.ai のページ用に出力（dist/artifact.html ＋ assets）
 pnpm e2e                                         # Playwright（Pixel 7 表示、ビルドして preview で実行）
 ```
 
