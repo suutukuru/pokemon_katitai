@@ -3,6 +3,8 @@ import { engineTags } from "@ca/data";
 import { solveZeroSum, wilson } from "./game.js";
 import { chooseFor, keyJointOptions, searchCandidates, type JointOption } from "./policy.js";
 import {
+  evaluateSwitches,
+  logTurn,
   restore,
   reseed,
   snap,
@@ -102,6 +104,7 @@ export function evaluateCandidates(
         species: active[si] ?? "",
         ...(s.moveId ? { moveId: s.moveId } : {}),
         ...(s.targetSpecies ? { targetSpecies: s.targetSpecies } : {}),
+        ...(s.switchTo ? { switchTo: s.switchTo } : {}),
         mega: s.choice.endsWith(" mega"),
       })),
       winRate: wins / rollouts,
@@ -241,6 +244,8 @@ export function playBestBattle(
   const rng = new Rng(mixSeed(seed, 0xbe57));
   const mine = new Map<number, WhatIfOption[]>();
   const theirs = new Map<number, WhatIfOption[]>();
+  const switchMine = new Map<number, WhatIfOption[]>();
+  const switchTheirs = new Map<number, WhatIfOption[]>();
   let guard = 0;
   while (!battle.ended && battle.turn <= ctx.maxTurns && guard++ < ctx.maxTurns * 4) {
     markLogSent(battle);
@@ -279,6 +284,7 @@ export function playBestBattle(
                 species: active[si] ?? "",
                 ...(sl.moveId ? { moveId: sl.moveId } : {}),
                 ...(sl.targetSpecies ? { targetSpecies: sl.targetSpecies } : {}),
+                ...(sl.switchTo ? { switchTo: sl.switchTo } : {}),
                 mega: sl.choice.endsWith(" mega"),
               })),
               winRate: v,
@@ -318,9 +324,27 @@ export function playBestBattle(
       choose(1);
       continue;
     }
-    for (const side of battle.sides) {
+    for (const [s, side] of battle.sides.entries()) {
       if (battle.ended || side.isChoiceDone() || !side.activeRequest || side.activeRequest.wait)
         continue;
+      // forced switches are searched too: every switch-in by rollouts, the best one is sent in
+      if (side.activeRequest.forceSwitch) {
+        const rolls = opts.matrix?.rollouts ?? opts.stages.at(-1)!.rollouts;
+        const sw = evaluateSwitches(
+          rolloutCtx(ctx),
+          battle,
+          s as 0 | 1,
+          rolls,
+          mixSeed(seed, 0x5f, battle.turn, guard),
+        );
+        if (sw.length) {
+          const best = sw.reduce((x, y) => (y.winRate > x.winRate ? y : x), sw[0]!);
+          best.chosen = true;
+          (s === 0 ? switchMine : switchTheirs).set(logTurn(battle), sw);
+          if (!battle.choose(side.id, best.choice)) battle.choose(side.id, "default");
+          continue;
+        }
+      }
       const choice = chooseFor(battle, side, tags, ctx.params, rng);
       if (!choice || !battle.choose(side.id, choice)) battle.choose(side.id, "default");
     }
@@ -338,6 +362,8 @@ export function playBestBattle(
     const ev = events.get(t) ?? [];
     const w = mine.get(t);
     const o = theirs.get(t);
+    const sm = switchMine.get(t);
+    const so = switchTheirs.get(t);
     if (ev.length || w)
       turns.push({
         turn: t,
@@ -345,6 +371,8 @@ export function playBestBattle(
         decisions: [],
         ...(w ? { whatIf: w } : {}),
         ...(o ? { whatIfOpp: o } : {}),
+        ...(sm ? { switchIf: sm } : {}),
+        ...(so ? { switchIfOpp: so } : {}),
       });
   }
   const members = ([0, 1] as const).flatMap((side) =>

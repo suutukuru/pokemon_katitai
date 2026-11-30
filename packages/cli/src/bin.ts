@@ -70,6 +70,7 @@ function simEnv(args: string[]): SimEnv {
     .sort()
     .map((f) => resolvePath(dir, f));
   const legal = { legal: { species: base.pack.legal.species, items: base.pack.legal.items } };
+  const labels = readmeLabels(dir);
   return {
     ...base,
     topTeams: (limit) => files.slice(0, limit),
@@ -77,10 +78,27 @@ function simEnv(args: string[]): SimEnv {
       files.includes(spec)
         ? {
             members: parseShowdown(readFileSync(spec, "utf8"), legal).members,
-            label: basename(spec, ".txt"),
+            label: labels.get(basename(spec)) ?? basename(spec, ".txt"),
           }
         : base.resolveTeam?.(spec),
   };
+}
+
+/** File name → label ("1位 Masahiro Taoka") from the first column of a folder README's table. */
+function readmeLabels(dir: string): Map<string, string> {
+  const out = new Map<string, string>();
+  let readme: string;
+  try {
+    readme = readFileSync(resolvePath(dir, "README.md"), "utf8");
+  } catch {
+    return out;
+  }
+  for (const line of readme.split("\n")) {
+    const file = /`([^`]+\.txt)`/.exec(line)?.[1];
+    const first = line.split("|")[1]?.trim();
+    if (file && first) out.set(file, first);
+  }
+  return out;
 }
 
 /** Heading and source line for a folder of opponent pastes (from its README, if any). */
@@ -284,7 +302,11 @@ try {
       const theirs = resolved
         ? resolved.members
         : parseShowdown(env.readText(oppSpec), legal).members;
-      const oppLabel = resolved?.label ?? basename(oppSpec).replace(/\.txt$/, "");
+      const oppDir = resolved ? undefined : resolvePath(oppSpec, "..");
+      const oppLabel =
+        resolved?.label ??
+        (oppDir ? readmeLabels(oppDir).get(basename(oppSpec)) : undefined) ??
+        basename(oppSpec).replace(/\.txt$/, "");
       const ctx = simContext(env.pack, env.spec);
       const seed = Number(opt("seed", "1"));
       const exec = env.executor!(mine, theirs);
@@ -450,6 +472,21 @@ try {
           rounds: Number(opt("rounds", "6")),
           confirm: Number(opt("confirm", "3")),
           margin: Number(opt("margin", "0.01")),
+          // two newcomers at once, ranked by how often players use them together (usage teammates)
+          pairs: {
+            prior: (a, b) => {
+              const base = (id: string) => dex.species(id)?.baseId ?? id;
+              const share = (x: string, y: string) =>
+                usage.entries
+                  .find((e) => e.species === x && e.distributions)
+                  ?.distributions!.teammates.filter((t) => base(t.id) === y)
+                  .reduce((m, t) => Math.max(m, t.share), 0) ?? 0;
+              return (share(a, b) + share(b, a)) / 2;
+            },
+            width: Number(opt("pair-width", "24")),
+            outs: Number(opt("pair-outs", "3")),
+          },
+          pairsFirst: args.includes("--pairs-first"),
           io,
         });
         const out = opt("out", "my-teams/search.txt");
@@ -544,7 +581,9 @@ try {
       const mineFile = args.find(
         (x, i) =>
           !x.startsWith("--") &&
-          !["--top", "--scale", "--seed", "--workers", "--out"].includes(args[i - 1] ?? ""),
+          !["--top", "--scale", "--seed", "--workers", "--out", "--opponents", "--think"].includes(
+            args[i - 1] ?? "",
+          ),
       );
       if (!mineFile || !env.topTeams || !env.resolveTeam) {
         io.err("usage: pnpm report:book <自分のパーティ.txt> [--top 10] [--scale 0.3]");
@@ -606,14 +645,18 @@ try {
         subtitle: `選出の読み合い（多数の対戦）での期待勝率 ${Math.round(x.value * 100)}%`,
         opponent: x.theirs.map((m) => m.species),
         data: datas[i]!,
+        teams: [mine, x.theirs],
       }));
+      const bookOpp = opt("opponents", "") || undefined;
+      const bookInfo = bookOpp ? opponentsInfo(bookOpp) : undefined;
       const name = basename(mineFile).replace(/\.txt$/, "");
       const wins = datas.filter((x) => x.result.winner === 0).length;
       const html = renderReplayBook({
-        title: `${name} × M-C上位構築（最善手同士の対戦）`,
+        title: `${name} × ${bookInfo?.title ?? `${env.pack.id}上位構築`}（最善手同士の対戦）`,
         subtitle: `${entries.length}構築と、両者が毎ターン勝率最大の行動を選ぶ対戦を1戦ずつ: ${wins}勝${entries.length - wins}敗 ／ 思考: 候補を最大${search.options}個以上から ${search.stages.map((st) => `${st.rollouts}戦`).join("→")} で絞り込み`,
         entries,
         params: env.pack.weights.simulation,
+        ...(bookInfo ? { source: bookInfo.source } : {}),
       });
       const outDir = resolvePath(opt("out", "reports"));
       mkdirSync(outDir, { recursive: true });
@@ -663,7 +706,14 @@ try {
       const theirs = resolved
         ? resolved.members
         : parseShowdown(env.readText(oppSpec), legal).members;
-      const oppLabel = resolved?.label ?? basename(oppSpec).replace(/\.txt$/, "");
+      const oppDir = resolved ? undefined : resolvePath(oppSpec, "..");
+      const oppLabel =
+        resolved?.label ??
+        (oppDir ? readmeLabels(oppDir).get(basename(oppSpec)) : undefined) ??
+        basename(oppSpec).replace(/\.txt$/, "");
+      const oppInfo = oppDir ? opponentsInfo(oppDir) : undefined;
+      const oppSource = oppInfo && /^出典:/.test(oppInfo.source) ? oppInfo.source : undefined;
+
       const ctx = simContext(env.pack, env.spec);
       const seed = Number(opt("seed", "1"));
       const exec = env.executor!(mine, theirs);
@@ -712,6 +762,8 @@ try {
         subtitle: `この選出同士で${games}戦: ${wins}勝${games - wins}敗（勝率 ${Math.round((wins / games) * 100)}%）の中の1戦 ／ シード ${pick.k}`,
         data,
         params: env.pack.weights.simulation,
+        teams: [mine, theirs],
+        ...(oppSource ? { source: oppSource } : {}),
       });
       const outDir = resolvePath(opt("out", "reports"));
       mkdirSync(outDir, { recursive: true });

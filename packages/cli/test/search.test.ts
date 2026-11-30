@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { PokemonSetSchema, type PokemonSet } from "@ca/schema";
-import { searchTeam, swapMember, type PoolEntry, type TeamScore } from "../src/search-commands.js";
+import {
+  searchTeam,
+  swapMember,
+  swapPair,
+  type PoolEntry,
+  type TeamScore,
+} from "../src/search-commands.js";
 
 const mon = (species: string, item?: string): PokemonSet =>
   PokemonSetSchema.parse({
@@ -60,5 +66,32 @@ describe("team search", () => {
       ["b", "y"],
     ]);
     expect(r.score.value).toBeCloseTo(0.2);
+  });
+
+  it("at a local optimum, tries pairs ranked by the usage prior and adopts a pair only together", async () => {
+    // only x AND y together help (neither alone): singles cannot find it, the pair stage can
+    const evaluate = async (t: PokemonSet[]): Promise<TeamScore> => {
+      const has = (s: string) => t.some((m) => m.species === s);
+      const value = has("x") && has("y") ? 0.3 : 0.1;
+      return {
+        value,
+        perOpponent: [value],
+        usage: Object.fromEntries(t.map((m, i) => [m.species, i / 10])),
+      };
+    };
+    const prior = (a: string, b: string) =>
+      [a, b].sort().join() === "x,y" ? 0.9 : a === "z" || b === "z" ? 0.5 : 0;
+    const r = await searchTeam({
+      starts: [{ label: "start", team }],
+      pool: [entry("x"), entry("y"), entry("z")],
+      evaluate,
+      rounds: 20,
+      confirm: 1,
+      margin: 0.01,
+      pairs: { prior, width: 1, outs: 2 },
+      io: quiet,
+    });
+    expect(r.history).toEqual([{ round: 7, out: "a+b", in: "x+y", before: 0.1, after: 0.3 }]);
+    expect(swapPair(team, ["a", "b"], [entry("x"), entry("x")])).toBeUndefined();
   });
 });

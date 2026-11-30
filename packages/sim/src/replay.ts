@@ -1,6 +1,6 @@
 import type { PokemonSet } from "@ca/schema";
 import { engineTags } from "@ca/data";
-import { chooseFor, jointOptions, type DecisionTrace } from "./policy.js";
+import { chooseFor, forcedSwitchOptions, jointOptions, type DecisionTrace } from "./policy.js";
 import { mixSeed, Rng } from "./rng.js";
 import {
   markLogSent,
@@ -61,6 +61,65 @@ export interface ReplayTurn {
   whatIf?: WhatIfOption[];
   /** The opponent's alternatives (win rate from the opponent's point of view), in best-play mode. */
   whatIfOpp?: WhatIfOption[];
+  /** Who to send in after a faint (or U-turn …) during this turn: each legal answer by rollouts. */
+  switchIf?: WhatIfOption[];
+  /** The same for the opponent (its point of view), in best-play mode. */
+  switchIfOpp?: WhatIfOption[];
+}
+
+/**
+ * The turn the log is currently in (the last "|turn|N" line). After a faint Showdown has already
+ * advanced `battle.turn` when it asks for the replacement, but the switch is logged with turn N.
+ */
+export function logTurn(battle: PsBattle): number {
+  for (let i = battle.log.length - 1; i >= 0; i--) {
+    const m = /^\|turn\|(\d+)/.exec(battle.log[i]!);
+    if (m) return Number(m[1]);
+  }
+  return 0;
+}
+
+/**
+ * Evaluate every legal answer to `side`'s forced switch request by `rollouts` playouts from the
+ * saved state (the other side and later turns follow the heuristic). Win rate from `side`'s view.
+ */
+export function evaluateSwitches(
+  ctx: SimContext,
+  battle: PsBattle,
+  side: 0 | 1,
+  rollouts: number,
+  seed: number,
+): WhatIfOption[] {
+  const sd = battle.sides[side];
+  const req = sd.activeRequest;
+  if (!req?.forceSwitch) return [];
+  const choices = forcedSwitchOptions(sd, req);
+  if (choices.length < 2) return [];
+  const state = snap(battle);
+  const id = side === 0 ? "p1" : "p2";
+  return choices.map((choice, i) => {
+    let wins = 0;
+    for (let k = 0; k < rollouts; k++) {
+      const clone = restore(state);
+      const rs = mixSeed(seed, 0x5e, side, i, k);
+      reseed(clone, rs);
+      if (!clone.choose(id, choice)) clone.choose(id, "default");
+      const r = playOut(ctx, clone, rs);
+      wins += r.winner === side ? 1 : r.winner === null ? 0.5 : 0;
+    }
+    return {
+      choice,
+      slots: [...choice.matchAll(/switch (\d+)/g)].map((m) => ({
+        species: "",
+        switchTo: sd.pokemon[Number(m[1]) - 1]!.species.id,
+        mega: false,
+      })),
+      winRate: wins / rollouts,
+      games: rollouts,
+      ci: wilson(wins, rollouts),
+      chosen: false,
+    };
+  });
 }
 
 export interface ReplayData {
@@ -94,6 +153,7 @@ export function analyzeReplay(
   const rng = new Rng(mixSeed(seed, 0xbeef));
   const decisions: DecisionTrace[] = [];
   const whatIf = new Map<number, WhatIfOption[]>();
+  const switchIf = new Map<number, WhatIfOption[]>();
   let guard = 0;
   while (!battle.ended && battle.turn <= ctx.maxTurns && guard++ < ctx.maxTurns * 4) {
     markLogSent(battle);
@@ -107,6 +167,12 @@ export function analyzeReplay(
       active = p1.active.map((m) => (m && !m.fainted ? m.species.id : ""));
       candidates = jointOptions(battle, p1, tags, ctx.params, opts.options);
     }
+    // after a faint: every switch-in of mine, by rollouts (analysis only; the AI still chooses)
+    const swTurn = logTurn(battle);
+    const sw =
+      req?.forceSwitch && !p1.isChoiceDone()
+        ? evaluateSwitches(ctx, battle, 0, opts.rollouts, mixSeed(seed, swTurn, guard))
+        : [];
     let myChoice = "";
     for (const side of battle.sides) {
       if (battle.ended || side.isChoiceDone() || !side.activeRequest || side.activeRequest.wait)
@@ -114,6 +180,10 @@ export function analyzeReplay(
       const choice = chooseFor(battle, side, tags, ctx.params, rng, decisions);
       if (side.id === "p1") myChoice = choice;
       if (!choice || !battle.choose(side.id, choice)) battle.choose(side.id, "default");
+    }
+    if (sw.length) {
+      for (const w of sw) w.chosen = w.choice === myChoice;
+      switchIf.set(swTurn, sw);
     }
     if (state !== undefined && myChoice) {
       const turn = decisions.filter((d) => d.side === 0).at(-1)?.turn ?? battle.turn - 1;
@@ -141,6 +211,7 @@ export function analyzeReplay(
                   species: active[si] ?? "",
                   ...(s.moveId ? { moveId: s.moveId } : {}),
                   ...(s.targetSpecies ? { targetSpecies: s.targetSpecies } : {}),
+                  ...(s.switchTo ? { switchTo: s.switchTo } : {}),
                   mega: s.choice.endsWith(" mega"),
                 }))
               : decisions
@@ -151,6 +222,7 @@ export function analyzeReplay(
                       species: d.species,
                       ...(o.moveId ? { moveId: o.moveId } : {}),
                       ...(o.targetSpecies ? { targetSpecies: o.targetSpecies } : {}),
+                      ...(o.switchTo ? { switchTo: o.switchTo } : {}),
                       mega: o.choice.endsWith(" mega"),
                     };
                   }),
@@ -176,8 +248,15 @@ export function analyzeReplay(
     const ev = events.get(t) ?? [];
     const d = decisions.filter((x) => x.turn === t);
     const w = whatIf.get(t);
+    const sw = switchIf.get(t);
     if (ev.length || d.length)
-      turns.push({ turn: t, events: ev, decisions: d, ...(w ? { whatIf: w } : {}) });
+      turns.push({
+        turn: t,
+        events: ev,
+        decisions: d,
+        ...(w ? { whatIf: w } : {}),
+        ...(sw ? { switchIf: sw } : {}),
+      });
   }
   const members = ([0, 1] as const).flatMap((side) =>
     (side === 0 ? ca : cb).map((i) => {

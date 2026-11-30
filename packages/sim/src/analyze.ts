@@ -105,7 +105,13 @@ export interface ConfigStat extends Rate {
 
 export interface OptionLabel {
   choice: string;
-  slots: { species: string; moveId?: string; targetSpecies?: string; mega: boolean }[];
+  slots: {
+    species: string;
+    moveId?: string;
+    targetSpecies?: string;
+    switchTo?: string;
+    mega: boolean;
+  }[];
 }
 
 export interface TurnOneAnalysis {
@@ -145,6 +151,7 @@ function label(team: readonly PokemonSet[], c: Config, o: JointOption): OptionLa
       species: team[c[i]!]!.species,
       ...(s.moveId ? { moveId: s.moveId } : {}),
       ...(s.targetSpecies ? { targetSpecies: s.targetSpecies } : {}),
+      ...(s.switchTo ? { switchTo: s.switchTo } : {}),
       mega: s.choice.endsWith(" mega"),
     })),
   };

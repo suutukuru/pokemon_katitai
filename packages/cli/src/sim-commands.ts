@@ -24,7 +24,8 @@ const rateStr = (r: Rate) =>
 function optionStr(o: OptionLabel): string {
   return o.slots
     .map((s) => {
-      if (!s.moveId) return `${name(s.species)}:交代/なし`;
+      if (!s.moveId)
+        return `${name(s.species)}:${s.switchTo ? `交代→${name(s.switchTo)}` : "なし"}`;
       const tgt = s.targetSpecies ? `→${name(s.targetSpecies)}` : "";
       return `${name(s.species)}${s.mega ? "(メガ)" : ""}:${displayName("moves", s.moveId)}${tgt}`;
     })

@@ -297,6 +297,32 @@ describe("what-if replay analysis", () => {
   }, 120_000);
 });
 
+describe("switch-in analysis", () => {
+  it("each legal switch-in after a faint is evaluated, on the turn the switch is logged", async () => {
+    const { analyzeReplay } = await import("../src/index.js");
+    let found = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const r = analyzeReplay(ctx, mine, rain, [0, 1, 2, 5], [0, 1, 2, 3], seed, {
+        options: 2,
+        rollouts: 1,
+      });
+      for (const t of r.turns.filter((x) => x.switchIf)) {
+        found++;
+        const sw = t.switchIf!;
+        expect(sw.length).toBeGreaterThan(1);
+        expect(sw.filter((w) => w.chosen)).toHaveLength(1);
+        for (const w of sw) expect(w.slots.every((s) => !!s.switchTo)).toBe(true);
+        const chosen = sw.find((w) => w.chosen)!.slots.map((s) => s.switchTo);
+        const switchedIn = t.events
+          .filter((e) => e.t === "switch" && e.side === 0)
+          .map((e) => (e as { who: string }).who);
+        for (const c of chosen) expect(switchedIn).toContain(c);
+      }
+    }
+    expect(found).toBeGreaterThan(0);
+  }, 120_000);
+});
+
 describe("best-play battles", () => {
   it("both sides pick the highest simulated win rate; deterministic", async () => {
     const { playBestBattle, searchOptionsFrom } = await import("../src/index.js");
@@ -320,6 +346,14 @@ describe("best-play battles", () => {
       }
     }
     expect(playBestBattle(ctx, mine, rain, [0, 1, 2, 5], [0, 1, 2, 3], 5, opts)).toEqual(r);
+    // switch-ins are searched as well: the best evaluated one is sent in
+    for (const seed of [5, 6, 7])
+      for (const t of playBestBattle(ctx, mine, rain, [0, 1, 2, 5], [0, 1, 2, 3], seed, opts).turns)
+        for (const list of [t.switchIf, t.switchIfOpp].filter((x) => x !== undefined)) {
+          const chosen = list.filter((w) => w.chosen);
+          expect(chosen).toHaveLength(1);
+          expect(chosen[0]!.winRate).toBe(Math.max(...list.map((w) => w.winRate)));
+        }
     expect(searchOptionsFrom(pack.weights.simulation).stages.length).toBeGreaterThan(1);
     expect(
       searchOptionsFrom(
