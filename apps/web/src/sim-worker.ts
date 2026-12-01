@@ -219,6 +219,10 @@ self.onmessage = async (ev: MessageEvent<SimRequest>) => {
         id: req.id,
         text: ok ? formatShowdown(r.members, "ja") + "\n" : req.text,
         label: r.members.map((m) => displayName("species", m.species)).join("・"),
+        count: r.members.length,
+        errors: r.issues
+          .filter((i) => i.severity === "error")
+          .map((i) => `${i.line ? `${i.line}行目: ` : ""}${i.message}`),
       });
       return;
     }

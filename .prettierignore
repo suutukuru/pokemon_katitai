@@ -14,3 +14,4 @@ packages/data/usage
 packages/ingest/test/fixtures/*.html
 apps/web/src/vendor
 packages/data/base/learnsets.json
+apps/web/e2e/fixtures/*.txt

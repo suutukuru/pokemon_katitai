@@ -131,6 +131,26 @@ export function SimPanel({ initialText }: { initialText: string }) {
   const [saved, setSaved] = useState<SavedTeam[]>(() => loadSaved());
   const [saveName, setSaveName] = useState("");
   const [myLabels, setMyLabels] = useState<Record<string, string>>({});
+  const [paste, setPaste] = useState("");
+  const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | null>(null);
+  /** a Showdown export (or any paste) → the team, shown in Japanese */
+  const importPaste = async () => {
+    const r = await pool.ask({ type: "japanese", regulationId, text: paste });
+    if (r.type !== "japanese") return;
+    if (r.errors.length || r.count === 0) {
+      setPasteNote({
+        ok: false,
+        text: [r.count === 0 ? "ポケモンを読み取れませんでした。" : "", ...r.errors]
+          .filter(Boolean)
+          .join(" ／ "),
+      });
+      return;
+    }
+    setEditing(null);
+    setText(r.text);
+    setPaste("");
+    setPasteNote({ ok: true, text: `${r.count}匹を読み込みました: ${r.label}` });
+  };
   /** load a team (any paste) shown in the Japanese paste style */
   const load = async (t: string) => {
     setText(t);
@@ -356,6 +376,35 @@ export function SimPanel({ initialText }: { initialText: string }) {
             </select>
           </label>
         </div>
+        <details className="pastebox">
+          <summary>ショーダウンから貼り付け</summary>
+          <p className="sub">
+            Pokémon Showdown
+            のチームビルダーの「Export」で出したテキストを、そのまま貼り付けて読み込めます（日本語のポケペーストも可。Level
+            の行は無視、EVs の行は SP として読みます）。
+          </p>
+          <textarea
+            id="paste-team"
+            aria-label="貼り付けるテキスト"
+            rows={8}
+            value={paste}
+            placeholder={
+              "Excadrill @ Excadrite\nAbility: Mold Breaker\nEVs: 32 Atk / 2 SpD / 32 Spe\nJolly Nature\n- Earthquake\n…"
+            }
+            onChange={(e) => {
+              setPaste(e.target.value);
+              setPasteNote(null);
+            }}
+          />
+          <button className="primary" disabled={!paste.trim()} onClick={() => void importPaste()}>
+            読み込む
+          </button>
+          {pasteNote && (
+            <p className={pasteNote.ok ? "plus" : "warn"} role="status">
+              {pasteNote.text}
+            </p>
+          )}
+        </details>
         <ul className="swaplist">
           {members.map((m) => (
             <li key={m.species}>

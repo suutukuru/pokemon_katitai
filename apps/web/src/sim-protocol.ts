@@ -93,7 +93,16 @@ export type SimResponse =
   | { type: "species"; id: number; options: SpeciesOptions }
   | { type: "stats"; id: number; stats: Record<string, number> }
   | { type: "format"; id: number; text: string }
-  | { type: "japanese"; id: number; text: string; label: string }
+  | {
+      type: "japanese";
+      id: number;
+      text: string;
+      label: string;
+      /** Pokémon read */
+      count: number;
+      /** lines that could not be read ("3行目: 「…」が見つかりません") */
+      errors: string[];
+    }
   | { type: "swap"; id: number; text: string }
   | {
       type: "matchup";

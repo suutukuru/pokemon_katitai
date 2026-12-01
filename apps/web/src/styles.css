@@ -683,3 +683,28 @@ label.sprow {
   color: var(--muted);
   white-space: nowrap;
 }
+
+.pastebox {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.pastebox[open] {
+  border-color: var(--accent);
+}
+.pastebox summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+.pastebox textarea {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+.pastebox button {
+  justify-self: start;
+}
