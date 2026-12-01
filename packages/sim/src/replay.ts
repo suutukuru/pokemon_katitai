@@ -135,12 +135,14 @@ export function analyzeReplay(
           return {
             choice: c.choice,
             slots: c.slots.length
-              ? c.slots.map((s, si) => ({
-                  species: active[si] ?? "",
-                  ...(s.moveId ? { moveId: s.moveId } : {}),
-                  ...(s.targetSpecies ? { targetSpecies: s.targetSpecies } : {}),
-                  mega: s.choice.endsWith(" mega"),
-                }))
+              ? c.slots
+                  .map((s, si) => ({
+                    species: active[si] ?? "",
+                    ...(s.moveId ? { moveId: s.moveId } : {}),
+                    ...(s.targetSpecies ? { targetSpecies: s.targetSpecies } : {}),
+                    mega: s.choice.endsWith(" mega"),
+                  }))
+                  .filter((s) => s.species !== "") // an empty slot (fainted, nothing left) passes
               : decisions
                   .filter((d) => d.side === 0 && d.turn === turn)
                   .map((d) => {

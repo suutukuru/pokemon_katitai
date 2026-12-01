@@ -5,9 +5,17 @@ import { PokemonSetSchema, type ResolvedPack } from "@ca/schema";
 import { gameSpec, loadPack } from "@ca/data";
 import { FsPackSource } from "@ca/data/node";
 import { parseShowdown } from "@ca/ingest";
+import { engineTags } from "@ca/data";
 import {
   allConfigs,
   analyzeMatchup,
+  arena,
+  chooseFor,
+  jointScore,
+  slotOptions,
+  startBattle,
+  type PsSide,
+  type SlotOption,
   Battle,
   budgetFrom,
   dedupeMega,
@@ -297,4 +305,124 @@ describe("best-play battles", () => {
     });
     expect(() => searchOptionsFrom({})).toThrow(/search/);
   }, 180_000);
+});
+
+const sets = (text: string) => parseShowdown(text).members;
+
+describe("policy: coordination and status targeting", () => {
+  const params = ctx.params;
+  const foe = (hp: number) => ({ hp, maxhp: 100, fainted: false });
+  const side = (hps: number[]) => ({ foe: { active: hps.map(foe) } }) as unknown as PsSide;
+  const hit = (pos: number, dmg: number, alt?: number): SlotOption => {
+    const t = { hp: 100, maxhp: 100 };
+    const value = Math.min(dmg, t.hp) / t.maxhp + (dmg >= t.hp ? params["koBonus"]! : 0);
+    return {
+      choice: `move 1 ${pos + 1}`,
+      score: value,
+      dmgValue: value,
+      act: 1,
+      hits: [{ pos, dmg, ...(alt !== undefined ? { alt: { pos: 1 - pos, dmg: alt } } : {}) }],
+    };
+  };
+
+  it("two hits that KO only together get the KO bonus (focus fire)", () => {
+    const x = hit(0, 60);
+    const y = hit(0, 60);
+    const together = jointScore(side([100, 100]), [x, y], params);
+    expect(together).toBeCloseTo(1 + params["koBonus"]!, 6);
+    expect(together).toBeGreaterThan(x.score + y.score);
+  });
+
+  it("overkill is penalised; the redundant hit partly retargets the other foe", () => {
+    const x = hit(0, 150, 40);
+    const y = hit(0, 150, 40);
+    const both = jointScore(side([100, 100]), [x, y], params);
+    expect(both).toBeLessThan(x.score + y.score);
+    // vs splitting: one KO + 40% on the other foe is better than both on the same foe
+    const split = jointScore(side([100, 100]), [x, hit(1, 40)], params);
+    expect(split).toBeGreaterThan(both);
+  });
+
+  it("Protect refunds the ally-hit penalty; Fake Out and Tailwind count once per side", () => {
+    const eq: SlotOption = { choice: "move 1", moveId: "earthquake", score: 0.4, allyPenalty: 0.3 };
+    const protect: SlotOption = { choice: "move 4", moveId: "protect", score: 0.2 };
+    expect(jointScore(side([100, 100]), [eq, protect], params)).toBeCloseTo(0.9, 6);
+    const fo = (pos: number): SlotOption => ({
+      choice: `move 1 ${pos + 1}`,
+      moveId: "fakeout",
+      score: 0.6,
+      fakeOut: { pos, bonus: 0.55 },
+    });
+    expect(jointScore(side([100, 100]), [fo(0), fo(1)], params)).toBeCloseTo(0.65, 6);
+    const tw: SlotOption = { choice: "move 2", moveId: "tailwind", score: 0.5 };
+    expect(jointScore(side([100, 100]), [tw, { ...tw }], params)).toBeCloseTo(0.5, 6);
+  });
+
+  const sporeTeam = sets(`Amoonguss @ Sitrus Berry
+Ability: Regenerator
+Relaxed Nature
+- Spore
+- Rage Powder
+- Pollen Puff
+- Protect
+
+Milotic @ Leftovers
+Ability: Competitive
+Modest Nature
+- Scald
+- Icy Wind
+- Hypnosis
+- Protect
+`).concat(mine.slice(2, 4));
+
+  it("sleep: Grass types are immune to powder, and Grassy/Psychic Terrain do not block sleep", () => {
+    const foes = team("sample-rain"); // Rillaboom (Grass, Grassy Surge) is index 3
+    const b = startBattle(ctx, sporeTeam, foes, [0, 1, 2, 3], [3, 1, 0, 2], 1);
+    const s = b.sides[0];
+    expect(b.field.terrain).toBe("grassyterrain");
+    const spore = slotOptions(b, s, 0, s.activeRequest!, engineTags(), params).find(
+      (o) => o.moveId === "spore",
+    )!;
+    expect(spore.targetSpecies).toBe("archaludon");
+    expect(spore.score).toBeGreaterThan(0);
+    const hypnosis = slotOptions(b, s, 1, s.activeRequest!, engineTags(), params).find(
+      (o) => o.moveId === "hypnosis",
+    )!;
+    expect(hypnosis.score).toBeGreaterThan(0);
+    expect(hypnosis.targetSpecies).toMatch(/rillaboom|archaludon/);
+  });
+
+  it("sleep: Electric Terrain blocks it for grounded foes", () => {
+    const pincurchin = sets(`Pincurchin @ Sitrus Berry
+Ability: Electric Surge
+- Thunderbolt
+- Protect
+- Spikes
+- Recover
+
+Rillaboom @ Assault Vest
+Ability: Overgrow
+- Wood Hammer
+- Fake Out
+- U-turn
+- High Horsepower
+`).concat(rain.slice(0, 2));
+    const b = startBattle(ctx, sporeTeam, pincurchin, [0, 1, 2, 3], [0, 1, 2, 3], 1);
+    expect(b.field.terrain).toBe("electricterrain");
+    const s = b.sides[0];
+    const hyp = slotOptions(b, s, 1, s.activeRequest!, engineTags(), params).find(
+      (o) => o.moveId === "hypnosis",
+    )!;
+    expect(hyp.score).toBeLessThan(0);
+  });
+
+  it("weights: both sides use the same temperature (otherwise a mirror match is not 50%)", () => {
+    expect(params["selfTemperature"] ?? params["temperature"]).toBe(params["temperature"]);
+  });
+
+  it("arena: a policy against itself scores exactly 50% (sides and seeds are mirrored)", () => {
+    const r = arena(ctx, [mine, rain], chooseFor, chooseFor, 1, 5);
+    expect(r.games).toBe(4);
+    expect(r.rate).toBe(0.5);
+  }, 60_000);
 });

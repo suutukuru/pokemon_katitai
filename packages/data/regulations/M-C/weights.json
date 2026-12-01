@@ -87,7 +87,7 @@
     "minor": 0.8
   },
   "simulation": {
-    "temperature": 0.35,
+    "temperature": 0.12,
     "protectBase": 0.18,
     "protectThreatBonus": 0.35,
     "protectRepeatPenalty": 0.6,
@@ -118,6 +118,10 @@
     "searchStage3": 40,
     "searchKeep3": 1,
     "switchBase": 0.05,
-    "switchThreatBonus": 0.3
+    "switchThreatBonus": 0.3,
+    "outspedKoRisk": 0.7,
+    "statusInflictValue": 0.3,
+    "switchMatchupWeight": 0.3,
+    "chargeMoveFactor": 0.4
   }
 }

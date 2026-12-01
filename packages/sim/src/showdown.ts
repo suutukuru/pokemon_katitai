@@ -34,6 +34,7 @@ export interface PsMove {
   secondary?: { chance?: number; boosts?: Record<string, number> } | null;
   heal?: number[] | null;
   willCrit?: boolean;
+  ignoreImmunity?: boolean | Record<string, boolean>;
 }
 export interface PsPokemon {
   name: string;

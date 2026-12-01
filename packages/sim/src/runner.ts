@@ -75,12 +75,16 @@ export function startBattle(
   return battle;
 }
 
-/** Play the battle to the end with the heuristic policy on both sides. */
+/** A move-request policy (default: `chooseFor`). Used to pit policy variants against each other. */
+export type Chooser = typeof chooseFor;
+
+/** Play the battle to the end with the heuristic policy (or the given per-side choosers). */
 export function playOut(
   ctx: SimContext,
   battle: PsBattle,
   seed: number,
   trace?: DecisionTrace[],
+  choosers?: [Chooser, Chooser],
 ): BattleResult {
   const tags = engineTags();
   const rng = new Rng(mixSeed(seed, 0xbeef));
@@ -90,7 +94,8 @@ export function playOut(
     for (const side of battle.sides) {
       if (battle.ended || side.isChoiceDone() || !side.activeRequest || side.activeRequest.wait)
         continue;
-      const choice = chooseFor(battle, side, tags, ctx.params, rng, trace);
+      const choose = choosers?.[side.id === "p1" ? 0 : 1] ?? chooseFor;
+      const choice = choose(battle, side, tags, ctx.params, rng, trace);
       if (!choice || !battle.choose(side.id, choice)) battle.choose(side.id, "default");
     }
   }

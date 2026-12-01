@@ -74,6 +74,8 @@ export function evaluateCandidates(
     let wins = 0;
     for (let k = 0; k < rollouts; k++) {
       const clone = restore(state);
+      // Independent seeds per candidate: common random numbers were measured not to reduce the
+      // variance of differences (Showdown's random stream diverges as soon as choices differ).
       const rs = mixSeed(seed, side, i, k + offset);
       reseed(clone, rs);
       if (!clone.choose(side === 0 ? "p1" : "p2", c.choice))
@@ -83,12 +85,14 @@ export function evaluateCandidates(
     }
     return {
       choice: c.choice,
-      slots: c.slots.map((s, si) => ({
-        species: active[si] ?? "",
-        ...(s.moveId ? { moveId: s.moveId } : {}),
-        ...(s.targetSpecies ? { targetSpecies: s.targetSpecies } : {}),
-        mega: s.choice.endsWith(" mega"),
-      })),
+      slots: c.slots
+        .map((s, si) => ({
+          species: active[si] ?? "",
+          ...(s.moveId ? { moveId: s.moveId } : {}),
+          ...(s.targetSpecies ? { targetSpecies: s.targetSpecies } : {}),
+          mega: s.choice.endsWith(" mega"),
+        }))
+        .filter((s) => s.species !== ""),
       winRate: wins / rollouts,
       games: rollouts,
       ci: wilson(wins, rollouts),
