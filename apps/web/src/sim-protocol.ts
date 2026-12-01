@@ -1,4 +1,4 @@
-// Messages between the "期待勝率" screen and its simulation workers (src/sim-worker.ts).
+// Messages between the party screens and its simulation workers (src/sim-worker.ts).
 
 export type SimLevel = "fast" | "normal" | "detail";
 
@@ -59,7 +59,14 @@ export type SimRequest =
   | { type: "species"; id: number; regulationId: string; species: string; usedItems: string[] }
   | { type: "stats"; id: number; regulationId: string; set: EditSet }
   | { type: "format"; id: number; sets: EditSet[] }
-  | { type: "japanese"; id: number; regulationId: string; text: string }
+  | {
+      type: "japanese";
+      id: number;
+      regulationId: string;
+      text: string;
+      /** "en": English Showdown text (to paste into Showdown); default Japanese */
+      lang?: "ja" | "en";
+    }
   | {
       type: "swap";
       id: number;

@@ -20,7 +20,7 @@ packages/engine   ルールエンジン（rules/*.ts）、RuleContext、diagnose
 packages/explain  Finding → 日本語（テンプレート）と LLM 出力の数値ガード
 packages/sim      対戦シミュレーション（pokemon-showdown の champions mod）。policy.ts=行動方針、analyze.ts=選出/択の分析、eval.ts=実戦の記録での方針の検証、pool.ts=並列実行(Node)
 packages/cli      reg:* / data:* / team:check / calc（bin.ts が入口。各 *-commands.ts はテスト可能な部分）
-apps/web          React + Vite。診断は Web Worker（src/worker.ts）、期待勝率は src/sim-worker.ts（Showdown を scripts/bundle-showdown.mjs で束ねる）。パック・サンプル・my-teams・opponents はビルド時に同梱
+apps/web          React + Vite。パーティ一覧 → パーティ画面（メンバー/診断/対戦シミュ、ADR-0017）。診断は Web Worker（src/worker.ts）、期待勝率は src/sim-worker.ts（Showdown を scripts/bundle-showdown.mjs で束ねる）。パック・サンプル・my-teams・opponents はビルド時に同梱
 (予定) apps/api
 ```
 

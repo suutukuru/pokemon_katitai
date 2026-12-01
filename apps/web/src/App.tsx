@@ -1,384 +1,139 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { SAMPLE_TEAMS } from "./samples";
-import { SimPanel } from "./SimPanel";
-import type { DiagnoseRequest, DiagnoseResponse, ErrorResponse } from "./protocol";
-import { exportText, loadSaved, saveAll, type SavedTeam } from "./storage";
+import { useEffect, useState } from "react";
+import { loadRuns, saveRuns, type Run } from "./history";
+import { PartyList } from "./PartyList";
+import { PartyView, type PartyTab } from "./PartyView";
+import { usePool } from "./pool";
+import { MY_TEAMS } from "./sim-data";
+import type { BuilderLists } from "./sim-protocol";
+import { loadParties, newParty, saveParties, takeFirstVisit, type Party } from "./storage";
 
-const SEVERITY_ICON: Record<string, string> = { critical: "⛔", major: "▲", minor: "●", info: "ℹ" };
-const STAT_LABEL: Record<string, string> = {
-  hp: "H",
-  atk: "A",
-  def: "B",
-  spa: "C",
-  spd: "D",
-  spe: "S",
-};
-const ISSUE_LABEL = { error: "エラー", warning: "要確認", info: "情報" } as const;
+/** The open party lives in the URL hash (#/p/<id>), so the phone's back gesture returns to the list. */
+const hashId = () => /^#\/p\/(.+)$/.exec(location.hash)?.[1] ?? null;
 
-type Result = DiagnoseResponse | null;
+function initialParties(): Party[] {
+  const ps = loadParties();
+  // first visit: start with the repository's teams (the search result first)
+  if (takeFirstVisit() && ps.length === 0)
+    // newest first in the list: the search result last here (it gets the latest time)
+    return [...MY_TEAMS]
+      .sort((a, b) => Number(a.id === "search-laic") - Number(b.id === "search-laic"))
+      .map((t, i) => {
+        const p = newParty(t.id, t.text);
+        const at = new Date(Date.now() - (MY_TEAMS.length - i) * 1000).toISOString();
+        return { ...p, id: `${p.id}${i}`, createdAt: at, updatedAt: at };
+      });
+  return ps;
+}
 
 export function App() {
-  const worker = useMemo(
-    () => new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
-    [],
-  );
-  const seq = useRef(0);
-  const [text, setText] = useState(SAMPLE_TEAMS[0]?.text ?? "");
-  const [regulationId, setRegulationId] = useState("M-C");
-  const [result, setResult] = useState<Result>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [category, setCategory] = useState<string>("all");
-  const [saved, setSaved] = useState<SavedTeam[]>(() => loadSaved());
-  const [teamName, setTeamName] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [exported, setExported] = useState<string | null>(null);
-  const [copyNote, setCopyNote] = useState("");
-  const [tab, setTab] = useState<"diagnose" | "sim">("diagnose");
+  const pool = usePool();
+  const [parties, setParties] = useState<Party[]>(initialParties);
+  const [runs, setRuns] = useState<Run[]>(loadRuns);
+  const [openId, setOpenId] = useState<string | null>(hashId);
+  const [lists, setLists] = useState<BuilderLists | null>(null);
+  /** how the next opened party starts (a new empty party opens the builder) */
+  const [start, setStart] = useState<{ tab: PartyTab; edit: boolean }>({
+    tab: "members",
+    edit: false,
+  });
 
+  useEffect(() => saveParties(parties), [parties]);
+  useEffect(() => saveRuns(runs), [runs]);
   useEffect(() => {
-    worker.onmessage = (ev: MessageEvent<DiagnoseResponse | ErrorResponse>) => {
-      if (ev.data.id !== seq.current) return;
-      setBusy(false);
-      if (ev.data.type === "error") setError(ev.data.message);
-      else {
-        setError(null);
-        setResult(ev.data);
-      }
+    const on = () => setOpenId(hashId());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  useEffect(() => {
+    void pool.ask({ type: "builder", regulationId: "M-C" }).then((r) => {
+      if (r.type === "builder") setLists(r.lists);
+    });
+  }, [pool]);
+
+  const open = (id: string | null, how: { tab?: PartyTab; edit?: boolean } = {}) => {
+    setStart({ tab: how.tab ?? "members", edit: how.edit ?? false });
+    setOpenId(id);
+    const h = id ? `#/p/${id}` : "#/";
+    if (location.hash !== h) location.hash = h;
+    window.scrollTo(0, 0);
+  };
+  /** `quiet`: housekeeping (member label, Japanese conversion) that is not an edit */
+  const update = (id: string, patch: Partial<Party>, quiet = false) =>
+    setParties((ps) =>
+      ps.map((p) =>
+        p.id === id
+          ? { ...p, ...patch, ...(quiet ? {} : { updatedAt: new Date().toISOString() }) }
+          : p,
+      ),
+    );
+  // member names for parties never opened yet (the list shows them)
+  const unlabeled = parties
+    .filter((p) => !p.label && p.text.trim())
+    .map((p) => p.id)
+    .join();
+  useEffect(() => {
+    for (const p of parties.filter((x) => !x.label && x.text.trim()))
+      void pool.ask({ type: "japanese", regulationId: p.regulationId, text: p.text }).then((r) => {
+        if (r.type === "japanese" && r.label) update(p.id, { label: r.label }, true);
+      });
+  }, [unlabeled, pool]);
+
+  const duplicate = (id: string, then: "open" | "stay") => {
+    const src = parties.find((p) => p.id === id);
+    if (!src) return;
+    const copy = {
+      ...newParty(`${src.name} のコピー`, src.text, src.regulationId),
+      ...(src.label ? { label: src.label } : {}),
     };
-    return () => worker.terminate();
-  }, [worker]);
-
-  const run = () => {
-    seq.current += 1;
-    setBusy(true);
-    const req: DiagnoseRequest = { type: "diagnose", id: seq.current, text, regulationId };
-    worker.postMessage(req);
+    setParties((ps) => [...ps, copy]);
+    if (then === "open") open(copy.id);
   };
-
-  // In-page controls only: prompt()/confirm() and file downloads are unavailable in some hosts.
-  const saveCurrent = () => {
-    const name =
-      teamName.trim() ||
-      result?.members
-        .map((m) => m.name)
-        .slice(0, 2)
-        .join("・") ||
-      "チーム";
-    const next = [
-      ...saved,
-      { id: `t${Date.now()}`, name, text, regulationId, savedAt: new Date().toISOString() },
-    ];
-    setSaved(next);
-    saveAll(next);
-    setTeamName("");
-  };
-  const removeSaved = (id: string) => {
-    const next = saved.filter((t) => t.id !== id);
-    setSaved(next);
-    saveAll(next);
-  };
-  const deleteAll = () => {
-    setSaved([]);
-    saveAll([]);
-    setConfirmDelete(false);
-    setExported(null);
-  };
-  const copyExport = async () => {
-    const json = exportText(saved);
-    setExported(json);
-    try {
-      await navigator.clipboard.writeText(json);
-      setCopyNote("コピーしました");
-    } catch {
-      setCopyNote("下の欄を長押しして全選択・コピーしてください");
-    }
-  };
-
-  const categories = [...new Set(result?.explained.map((f) => f.category) ?? [])];
-  const findings = (result?.explained ?? []).filter(
-    (f) => category === "all" || f.category === category,
-  );
+  const party = parties.find((p) => p.id === openId);
 
   return (
     <div className="app">
       <header>
         <h1>Champions Analyzer（仮）</h1>
-        <p className="sub">
-          ダブルバトルのパーティ診断と対戦シミュレーション。判定はすべて計算で出し、根拠を表示します。
-        </p>
-        <nav className="tabs" role="tablist" aria-label="画面">
-          <button role="tab" aria-selected={tab === "diagnose"} onClick={() => setTab("diagnose")}>
-            診断
-          </button>
-          <button role="tab" aria-selected={tab === "sim"} onClick={() => setTab("sim")}>
-            期待勝率
-          </button>
-        </nav>
+        {!party && (
+          <p className="sub">
+            ダブルバトルのパーティを作って、診断と対戦シミュレーション（仮想敵への期待勝率）で改良するツール。判定はすべて計算で出し、根拠を表示します。
+          </p>
+        )}
       </header>
-      {tab === "sim" ? (
-        <SimPanel initialText={text} />
+      {party ? (
+        <PartyView
+          key={party.id}
+          pool={pool}
+          lists={lists}
+          party={party}
+          runs={runs.filter((r) => r.partyId === party.id)}
+          initialTab={start.tab}
+          startEditing={start.edit}
+          onChange={(patch, quiet) => update(party.id, patch, quiet)}
+          onBack={() => open(null)}
+          onDuplicate={() => duplicate(party.id, "open")}
+          onDelete={() => {
+            setParties((ps) => ps.filter((p) => p.id !== party.id));
+            setRuns((rs) => rs.filter((r) => r.partyId !== party.id));
+            open(null);
+          }}
+          onRun={(r) => setRuns((rs) => [r, ...rs])}
+          onClearHistory={() => setRuns((rs) => rs.filter((r) => r.partyId !== party.id))}
+        />
       ) : (
-        <>
-          <section aria-labelledby="input-h" className="card">
-            <h2 id="input-h">パーティ</h2>
-            <div className="row">
-              <label>
-                サンプル
-                <select
-                  aria-label="サンプルのパーティ"
-                  onChange={(e) =>
-                    setText(SAMPLE_TEAMS.find((t) => t.id === e.target.value)?.text ?? text)
-                  }
-                  defaultValue={SAMPLE_TEAMS[0]?.id}
-                >
-                  {SAMPLE_TEAMS.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                レギュレーション
-                <select
-                  aria-label="レギュレーション"
-                  value={regulationId}
-                  onChange={(e) => setRegulationId(e.target.value)}
-                >
-                  {(result?.regulations ?? [{ id: "M-C", name: "M-C" }]).map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <textarea
-              aria-label="パーティのテキスト（ポケペースト形式）"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={10}
-              spellCheck={false}
-            />
-            <div className="row">
-              <button className="primary" onClick={run} disabled={busy}>
-                {busy ? "診断中…" : "診断する"}
-              </button>
-              <input
-                id="team-name"
-                aria-label="保存するチーム名"
-                placeholder="チーム名（省略可）"
-                value={teamName}
-                onChange={(e) => setTeamName(e.target.value)}
-              />
-              <button onClick={saveCurrent} disabled={!text.trim()}>
-                この端末に保存
-              </button>
-            </div>
-            {saved.length > 0 && (
-              <details className="saved">
-                <summary>保存したチーム（{saved.length}）</summary>
-                <ul>
-                  {saved.map((t) => (
-                    <li key={t.id}>
-                      <button
-                        className="link"
-                        onClick={() => {
-                          setText(t.text);
-                          setRegulationId(t.regulationId);
-                        }}
-                      >
-                        {t.name}
-                      </button>
-                      <span className="muted">
-                        {" "}
-                        {t.regulationId} / {t.savedAt.slice(0, 10)}
-                      </span>
-                      <button
-                        className="small"
-                        aria-label={`${t.name}を削除`}
-                        onClick={() => removeSaved(t.id)}
-                      >
-                        削除
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="row">
-                  <button onClick={copyExport}>書き出し（JSONをコピー）</button>
-                  {confirmDelete ? (
-                    <>
-                      <button className="danger" onClick={deleteAll}>
-                        本当にすべて削除する
-                      </button>
-                      <button onClick={() => setConfirmDelete(false)}>やめる</button>
-                    </>
-                  ) : (
-                    <button className="danger" onClick={() => setConfirmDelete(true)}>
-                      すべて削除
-                    </button>
-                  )}
-                </div>
-                {copyNote && <p className="muted">{copyNote}</p>}
-                {exported && (
-                  <textarea
-                    id="export-json"
-                    aria-label="書き出したJSON"
-                    readOnly
-                    rows={6}
-                    value={exported}
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
-                )}
-              </details>
-            )}
-          </section>
-
-          {error && (
-            <p role="alert" className="card error">
-              エラー: {error}
-            </p>
-          )}
-
-          {result && (
-            <>
-              {result.issues.length > 0 && (
-                <section aria-labelledby="issues-h" className="card">
-                  <h2 id="issues-h">読み取りの確認（{result.issues.length}件）</h2>
-                  <ul className="issues">
-                    {result.issues.map((i, k) => (
-                      <li key={k} className={`issue ${i.severity}`}>
-                        <strong>[{ISSUE_LABEL[i.severity]}]</strong>{" "}
-                        {i.line !== undefined ? `${i.line}行目: ` : ""}
-                        {i.message}
-                        {i.candidates && i.candidates.length > 0 && (
-                          <span className="muted">
-                            （候補: {i.candidates.map((c) => c.label).join(" / ")}）
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              {result.members.length > 0 && (
-                <section aria-labelledby="members-h" className="card">
-                  <h2 id="members-h">メンバーと実数値</h2>
-                  <ul className="members">
-                    {result.members.map((m, k) => (
-                      <li key={k} className="member">
-                        <div className="member-head">
-                          <strong>{m.formeName}</strong>
-                          {m.mega && <span className="tag">メガシンカ後</span>}
-                          <span className="muted">
-                            {m.item} / {m.ability} / {m.nature}
-                          </span>
-                        </div>
-                        <div className="stats">
-                          {Object.entries(m.stats).map(([s, v]) => (
-                            <span key={s} className="stat">
-                              <abbr title={s}>{STAT_LABEL[s]}</abbr> {v}
-                              <small>({m.sp[s]})</small>
-                            </span>
-                          ))}
-                        </div>
-                        <div className="muted">{m.moves.join(" / ")}</div>
-                        {(m.assumed.length > 0 || m.lowConfidence.length > 0) && (
-                          <div className="estimated-note">
-                            ⚠ 推測を含む:{" "}
-                            {[
-                              ...m.assumed.map((a) => `${a}（仮の値）`),
-                              ...m.lowConfidence.map((a) => `${a}（読み替え）`),
-                            ].join("、")}
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              {result.report && (
-                <section aria-labelledby="findings-h" className="card">
-                  <h2 id="findings-h">
-                    診断結果 <span className="score">スコア {result.report.score}</span>
-                  </h2>
-                  <div className="chips" role="group" aria-label="カテゴリで絞り込み">
-                    {["all", ...categories].map((c) => (
-                      <button
-                        key={c}
-                        className={`chip ${category === c ? "on" : ""}`}
-                        aria-pressed={category === c}
-                        onClick={() => setCategory(c)}
-                      >
-                        {c === "all" ? "すべて" : c}
-                      </button>
-                    ))}
-                  </div>
-                  {findings.length === 0 && <p className="muted">指摘はありません。</p>}
-                  <ol className="findings">
-                    {findings.map((f, k) => (
-                      <li
-                        key={k}
-                        className={`finding sev-${f.severity} basis-${f.basis}`}
-                        data-testid="finding"
-                        data-severity={f.severity}
-                      >
-                        <div className="finding-head">
-                          <span className={`sev sevbadge-${f.severity}`}>
-                            <span aria-hidden="true">{SEVERITY_ICON[f.severity]}</span>{" "}
-                            {f.severityLabel}
-                          </span>
-                          <span className="tag">{f.category}</span>
-                          <span className={`basis ${f.basis}`}>
-                            {f.basis === "computed" ? "✓ 計算結果" : "〜 推測を含む"}
-                          </span>
-                        </div>
-                        <h3>{f.title}</h3>
-                        <p>{f.body}</p>
-                        {f.suggestions.map((s, j) => (
-                          <p key={j} className="suggestion">
-                            💡 <strong>{s.title}</strong>：{s.body}
-                          </p>
-                        ))}
-                        <details>
-                          <summary>根拠（{f.evidence.length}）</summary>
-                          {f.evidence.map((e, j) => (
-                            <div key={j} className={`evidence ev-${e.kind}`}>
-                              <div className="ev-label">
-                                [
-                                {e.kind === "calc" ? "計算" : e.kind === "data" ? "データ" : "推測"}
-                                ] {e.label}
-                              </div>
-                              <ul>
-                                {e.lines.map((l, i) => (
-                                  <li key={i}>{l}</li>
-                                ))}
-                              </ul>
-                              {e.source && <div className="muted">出典: {e.source}</div>}
-                            </div>
-                          ))}
-                        </details>
-                      </li>
-                    ))}
-                  </ol>
-                  <p className="meta muted">
-                    レギュレーション {result.report.meta.regulationId}（
-                    {result.report.meta.regulationChain.join(" → ")}）/ データ{" "}
-                    {result.report.meta.dataVersion} / {result.report.meta.contentHash} / エンジン{" "}
-                    {result.report.meta.engineVersion}
-                    {result.report.meta.usageSnapshot
-                      ? ` / 使用率 ${result.report.meta.usageSnapshot}`
-                      : " / 使用率データなし"}{" "}
-                    / {result.ms}ms
-                  </p>
-                </section>
-              )}
-            </>
-          )}
-        </>
+        <PartyList
+          pool={pool}
+          parties={parties}
+          bestOf={(id) => runs.find((r) => r.partyId === id)?.avg}
+          onOpen={(id) => open(id)}
+          onCreate={(name, text) => {
+            const p = newParty(name, text);
+            setParties((ps) => [...ps, p]);
+            open(p.id, { edit: !text.trim() });
+          }}
+          onDuplicate={(id) => duplicate(id, "stay")}
+          onImport={(ps) => setParties((cur) => [...cur, ...ps])}
+        />
       )}
       <footer className="muted">
         非公式のファン作成ツールです。ゲーム内の画像・ロゴは使用していません。データの出典は

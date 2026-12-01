@@ -217,7 +217,7 @@ self.onmessage = async (ev: MessageEvent<SimRequest>) => {
       post({
         type: "japanese",
         id: req.id,
-        text: ok ? formatShowdown(r.members, "ja") + "\n" : req.text,
+        text: ok ? formatShowdown(r.members, req.lang ?? "ja") + "\n" : req.text,
         label: r.members.map((m) => displayName("species", m.species)).join("・"),
         count: r.members.length,
         errors: r.issues

@@ -8,22 +8,24 @@ test("ショーダウンから貼り付け: an Export loads as is and is shown i
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("tab", { name: "期待勝率" }).click();
-  await page.getByText("ショーダウンから貼り付け").click();
+  await page.getByRole("button", { name: "貼り付けて作る" }).click();
+  // something unreadable: the problem is shown and no party is made
+  await page.getByLabel("貼り付けるテキスト").fill("Notapokemon @ Leftovers\n- Protect");
+  await page.getByRole("button", { name: "読み込んでパーティを作る" }).click();
+  await expect(page.getByRole("status")).toContainText("見つかりません");
+
   await page.getByLabel("貼り付けるテキスト").fill(exported);
-  await page.getByRole("button", { name: "読み込む", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("6匹を読み込みました");
-  await expect(page.locator(".swaplist .who")).toHaveCount(6);
-  await expect(page.locator(".swaplist .who").first()).toContainText("ドリュウズ");
-  await expect(page.locator(".swaplist .who").first()).toContainText("ドリュウズナイト");
+  await page.getByRole("button", { name: "読み込んでパーティを作る" }).click();
+  const members = page.getByTestId("member");
+  await expect(members).toHaveCount(6);
+  await expect(members.first()).toContainText("ドリュウズ");
+  await expect(members.first()).toContainText("ドリュウズナイト");
+  await expect(page.getByLabel("パーティの名前")).toHaveValue(
+    "ドリュウズ・チルタリス・マスカーニャ",
+  );
+  await page.getByText("テキストで編集").click();
   const text = page.getByLabel("パーティのテキスト");
   await expect(text).toHaveValue(/特性: かたやぶり/);
   await expect(text).toHaveValue(/SPs: 32 こうげき \/ 2 とくぼう \/ 32 すばやさ/);
   await expect(text).toHaveValue(/性格: ようき/);
-
-  // something unreadable: the team is kept and the problem is shown (the box stays open)
-  await page.getByLabel("貼り付けるテキスト").fill("Notapokemon @ Leftovers\n- Protect");
-  await page.getByRole("button", { name: "読み込む", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("見つかりません");
-  await expect(page.locator(".swaplist .who")).toHaveCount(6);
 });
