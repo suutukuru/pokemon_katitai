@@ -192,3 +192,31 @@ describe("formatShowdown round-trips regional / gender / same-name formes", () =
     ]);
   });
 });
+
+describe("Japanese paste output (ポケペースト)", () => {
+  it("every repository team writes out in Japanese and reads back the same", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const dirs = [
+      "../../../my-teams/",
+      "../../../opponents/laic-2026-27/",
+      "../../data/teams/samples/",
+    ];
+    let n = 0;
+    for (const dir of dirs)
+      for (const f of readdirSync(new URL(dir, import.meta.url)).filter((x) =>
+        x.endsWith(".txt"),
+      )) {
+        const team = parseShowdown(readFileSync(new URL(dir + f, import.meta.url), "utf8")).members;
+        const ja = formatShowdown(team, "ja");
+        expect(ja).toMatch(/特性: /);
+        expect(ja).toMatch(/性格: /);
+        const back = parseShowdown(ja);
+        expect(back.issues.filter((i) => i.severity === "error")).toEqual([]);
+        const key = (xs: typeof team) =>
+          xs.map((m) => [m.species, m.item, m.ability, m.nature, m.moves, m.sp]);
+        expect(key(back.members)).toEqual(key(team));
+        n++;
+      }
+    expect(n).toBeGreaterThan(15);
+  });
+});

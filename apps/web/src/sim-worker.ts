@@ -210,6 +210,18 @@ self.onmessage = async (ev: MessageEvent<SimRequest>) => {
       post({ type: "builder", id: req.id, lists: builderLists(req.regulationId) });
       return;
     }
+    if (req.type === "japanese") {
+      // any paste (English or Japanese) → the Japanese paste style; unreadable text is kept
+      const r = parse(req.text, req.regulationId);
+      const ok = r.members.length > 0 && !r.issues.some((i) => i.severity === "error");
+      post({
+        type: "japanese",
+        id: req.id,
+        text: ok ? formatShowdown(r.members, "ja") + "\n" : req.text,
+        label: r.members.map((m) => displayName("species", m.species)).join("・"),
+      });
+      return;
+    }
     if (req.type === "species") {
       post({
         type: "species",
@@ -224,7 +236,11 @@ self.onmessage = async (ev: MessageEvent<SimRequest>) => {
       return;
     }
     if (req.type === "format") {
-      post({ type: "format", id: req.id, text: formatShowdown(req.sets.map(fromSet)) + "\n" });
+      post({
+        type: "format",
+        id: req.id,
+        text: formatShowdown(req.sets.map(fromSet), "ja") + "\n",
+      });
       return;
     }
     if (req.type === "inspect") {
@@ -262,7 +278,7 @@ self.onmessage = async (ev: MessageEvent<SimRequest>) => {
             : undefined;
       if (!set) throw new Error(`${cand.info.name} の持ち物がほかのポケモンと重なります`);
       const next = team.map((m) => (m.species === req.out ? set : m));
-      post({ type: "swap", id: req.id, text: formatShowdown(next) + "\n" });
+      post({ type: "swap", id: req.id, text: formatShowdown(next, "ja") + "\n" });
       return;
     }
     const t0 = performance.now();

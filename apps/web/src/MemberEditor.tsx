@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { normalize, SearchSelect } from "./SearchSelect";
 import type {
   BuilderLists,
   EditSet,
@@ -70,13 +71,12 @@ export function MemberEditor({
     };
   }, [set, ask, regulationId]);
 
-  const q = query.trim().toLowerCase();
+  const q = normalize(query);
   const matches = q
     ? lists.species
         .filter((s) => !teamSpecies.includes(s.id))
         .filter(
-          (s) =>
-            s.name.includes(query.trim()) || s.en.toLowerCase().includes(q) || s.id.includes(q),
+          (s) => normalize(s.name).includes(q) || normalize(s.en).includes(q) || s.id.includes(q),
         )
         .slice(0, 12)
     : [];
@@ -125,85 +125,74 @@ export function MemberEditor({
             {opts.commonSource ? "：よく使われる型で埋めました（変更できます）" : ""}
           </p>
           <div className="edgrid">
-            <label>
-              持ち物
-              <select
-                id="ed-item"
-                value={set.item ?? ""}
-                onChange={(e) => {
-                  const { item: _drop, ...rest } = set;
-                  setSet(e.target.value ? { ...rest, item: e.target.value } : rest);
-                }}
-              >
-                <option value="">なし</option>
-                {opts.items.map((i) => (
-                  <option key={i.id} value={i.id} disabled={usedItems.includes(i.id)}>
-                    {i.name}
-                    {i.share >= 0.05 ? `（${Math.round(i.share * 100)}%）` : ""}
-                    {usedItems.includes(i.id) ? "（ほかのポケモンが持っている）" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              特性
-              <select
-                id="ed-ability"
-                value={set.ability}
-                onChange={(e) => setSet({ ...set, ability: e.target.value })}
-              >
-                {opts.abilities.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              性格
-              <select
-                id="ed-nature"
-                value={set.nature}
-                onChange={(e) => setSet({ ...set, nature: e.target.value })}
-              >
-                {lists.natures.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name}
-                    {n.plus ? `（${statName(n.plus)}↑ ${statName(n.minus)}↓）` : "（補正なし）"}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SearchSelect
+              id="ed-item"
+              label="持ち物"
+              value={set.item ?? ""}
+              emptyLabel="なし"
+              placeholder="入力して検索（例: おぼん）"
+              options={opts.items.map((i) => ({
+                id: i.id,
+                name: i.name,
+                disabled: usedItems.includes(i.id),
+                hint: usedItems.includes(i.id)
+                  ? "ほかのポケモンが持っている"
+                  : i.share >= 0.05
+                    ? `${Math.round(i.share * 100)}%`
+                    : "",
+              }))}
+              onChange={(v) => {
+                const { item: _drop, ...rest } = set;
+                setSet(v ? { ...rest, item: v } : rest);
+              }}
+            />
+            <SearchSelect
+              id="ed-ability"
+              label="特性"
+              value={set.ability}
+              options={opts.abilities}
+              onChange={(v) => v && setSet({ ...set, ability: v })}
+            />
+            <SearchSelect
+              id="ed-nature"
+              label="性格"
+              value={set.nature}
+              placeholder="性格名か「すばやさ」などで検索"
+              limit={25}
+              options={lists.natures.map((n) => ({
+                id: n.id,
+                name: n.name,
+                hint: n.plus ? `${statName(n.plus)}↑ ${statName(n.minus)}↓` : "補正なし",
+                alt: n.plus ? `${statName(n.plus)}↑` : "",
+              }))}
+              onChange={(v) => v && setSet({ ...set, nature: v })}
+            />
           </div>
           {itemTaken && (
             <p className="warn">この持ち物はほかのポケモンが持っています（同じ持ち物は1つまで）</p>
           )}
           <fieldset className="edmoves">
-            <legend>技（よく使われる順）</legend>
+            <legend>技（入力して検索。何も入れないとよく使われる順）</legend>
             {[0, 1, 2, 3].map((k) => (
-              <select
+              <SearchSelect
                 key={k}
                 id={`ed-move-${k}`}
-                aria-label={`技${k + 1}`}
+                label={`技${k + 1}`}
                 value={set.moves[k] ?? ""}
-                onChange={(e) => {
+                emptyLabel="（なし）"
+                placeholder="例: まもる"
+                options={opts.moves.map((m) => ({
+                  id: m.id,
+                  name: m.name,
+                  disabled: set.moves.includes(m.id) && set.moves[k] !== m.id,
+                  hint: m.share >= 0.05 ? `${Math.round(m.share * 100)}%` : "",
+                }))}
+                onChange={(v) => {
                   const moves = [...set.moves];
-                  moves[k] = e.target.value;
+                  moves[k] = v;
                   setSet({ ...set, moves });
                 }}
-              >
-                <option value="">—</option>
-                {opts.moves.map((m) => (
-                  <option
-                    key={m.id}
-                    value={m.id}
-                    disabled={set.moves.includes(m.id) && set.moves[k] !== m.id}
-                  >
-                    {m.name}
-                    {m.share >= 0.05 ? `（${Math.round(m.share * 100)}%）` : ""}
-                  </option>
-                ))}
-              </select>
+              />
             ))}
           </fieldset>
           <fieldset className="edsp">

@@ -59,6 +59,7 @@ export type SimRequest =
   | { type: "species"; id: number; regulationId: string; species: string; usedItems: string[] }
   | { type: "stats"; id: number; regulationId: string; set: EditSet }
   | { type: "format"; id: number; sets: EditSet[] }
+  | { type: "japanese"; id: number; regulationId: string; text: string }
   | {
       type: "swap";
       id: number;
@@ -92,6 +93,7 @@ export type SimResponse =
   | { type: "species"; id: number; options: SpeciesOptions }
   | { type: "stats"; id: number; stats: Record<string, number> }
   | { type: "format"; id: number; text: string }
+  | { type: "japanese"; id: number; text: string; label: string }
   | { type: "swap"; id: number; text: string }
   | {
       type: "matchup";

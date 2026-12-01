@@ -202,7 +202,9 @@ function parseHeader(line: string, d: Draft): void {
     rest = rest.slice(0, g.index).trim();
   }
   const nick = /^(.*?)\s*\(([^()]+)\)$/.exec(rest);
-  if (nick && nick[1]) {
+  // "イダイトウ (オスのすがた)" is a species name, not "nickname (species)"
+  const whole = nick ? resolveName("species", rest) : undefined;
+  if (nick && nick[1] && whole?.kind !== "exact") {
     d.nickname = nick[1];
     d.species = nick[2]!;
   } else d.species = rest;
@@ -349,6 +351,15 @@ function natureName(id: string): string {
 }
 
 /** Showdown text with the `SPs:` extension (lossless round trip with {@link parseShowdown}). */
+const LABELS_JA: Record<StatId, string> = {
+  hp: "HP",
+  atk: "こうげき",
+  def: "ぼうぎょ",
+  spa: "とくこう",
+  spd: "とくぼう",
+  spe: "すばやさ",
+};
+
 export function formatShowdown(sets: readonly PokemonSet[], lang: "en" | "ja" = "en"): string {
   const name = (kind: "species" | "items" | "abilities" | "moves", id: string) =>
     displayName(kind, id, lang);
@@ -376,13 +387,19 @@ export function formatShowdown(sets: readonly PokemonSet[], lang: "en" | "ja" = 
       ]
         .filter(Boolean)
         .join(" ");
+      const ja = lang === "ja";
       const lines = [
         s.item ? `${head} @ ${name("items", s.item)}` : head,
-        `Ability: ${name("abilities", s.ability)}`,
+        `${ja ? "特性" : "Ability"}: ${name("abilities", s.ability)}`,
       ];
-      const sp = STAT_IDS.filter((k) => s.sp[k] > 0).map((k) => `${s.sp[k]} ${labels[k]}`);
+      const sp = STAT_IDS.filter((k) => s.sp[k] > 0).map(
+        (k) => `${s.sp[k]} ${(ja ? LABELS_JA : labels)[k]}`,
+      );
       if (sp.length) lines.push(`SPs: ${sp.join(" / ")}`);
-      lines.push(`${s.nature} Nature`);
+      // Japanese paste style (ポケペースト): 「性格: いじっぱり」
+      lines.push(
+        ja ? `性格: ${displayName("natures", s.nature.toLowerCase())}` : `${s.nature} Nature`,
+      );
       for (const m of s.moves) lines.push(`- ${name("moves", m)}`);
       return lines.join("\n");
     })

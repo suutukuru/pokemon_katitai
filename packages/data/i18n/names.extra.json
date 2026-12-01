@@ -80,6 +80,89 @@
     "floettite": {
       "ja": "フラエッテナイト",
       "source": "pokedb-opendata（持ち主のポケモンから特定）"
+    },
+    "absolitez": {
+      "ja": "アブソルナイトZ",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: gamewith.jp/pokemon-za/511107 ほか"
+    },
+    "lucarionitez": {
+      "ja": "ルカリオナイトZ",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: gamewith.jp/pokemon-za/511107 ほか"
+    },
+    "garchompitez": {
+      "ja": "ガブリアスナイトZ",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: game8.jp/pokemon-legends-z-a/729555 ほか"
+    },
+    "excadrite": {
+      "ja": "ドリュウズナイト",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: game8.jp/pokemon-legends-z-a/731263"
+    },
+    "chandelurite": {
+      "ja": "シャンデラナイト",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: game8.jp/pokemon-legends-z-a/729555"
+    },
+    "scolipite": {
+      "ja": "ペンドラナイト",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: game8.jp/pokemon-legends-z-a/729555"
+    },
+    "meganiumite": {
+      "ja": "メガニウムナイト",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: game8.jp/pokemon-legends-z-a/729555"
+    },
+    "emboarite": {
+      "ja": "エンブオナイト",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: game8.jp/pokemon-legends-z-a/729555"
+    },
+    "feraligite": {
+      "ja": "オーダイルナイト",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: game8.jp/pokemon-legends-z-a/729555"
+    },
+    "barbaracite": {
+      "ja": "ガメノデスナイト",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: game8.jp/pokemon-legends-z-a/729555"
+    },
+    "baxcalibrite": {
+      "ja": "セグレイブナイト",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: game8.jp/pokemon-legends-z-a/729555"
+    },
+    "chesnaughtite": {
+      "ja": "ブリガロナイト",
+      "source": "Web検索の結果（攻略サイトの見出し・本文、2026-11-30 確認）: game8.jp/pokemon-legends-z-a/731249"
+    },
+    "dragalgite": {
+      "ja": "ドラミドロのメガストーン",
+      "source": "公式の日本語名を確認できず（持ち主のポケモン名で表示。公式名が分かったら置き換える）"
+    },
+    "drampanite": {
+      "ja": "ジジーロンのメガストーン",
+      "source": "公式の日本語名を確認できず（持ち主のポケモン名で表示。公式名が分かったら置き換える）"
+    },
+    "eelektrossite": {
+      "ja": "シビルドンのメガストーン",
+      "source": "公式の日本語名を確認できず（持ち主のポケモン名で表示。公式名が分かったら置き換える）"
+    },
+    "falinksite": {
+      "ja": "タイレーツのメガストーン",
+      "source": "公式の日本語名を確認できず（持ち主のポケモン名で表示。公式名が分かったら置き換える）"
+    },
+    "hawluchanite": {
+      "ja": "ルチャブルのメガストーン",
+      "source": "公式の日本語名を確認できず（持ち主のポケモン名で表示。公式名が分かったら置き換える）"
+    },
+    "meowsticite": {
+      "ja": "ニャオニクスのメガストーン",
+      "source": "公式の日本語名を確認できず（持ち主のポケモン名で表示。公式名が分かったら置き換える）"
+    },
+    "victreebelite": {
+      "ja": "ウツボットのメガストーン",
+      "source": "公式の日本語名を確認できず（持ち主のポケモン名で表示。公式名が分かったら置き換える）"
+    }
+  },
+  "species": {
+    "floetteeternal": {
+      "ja": "フラエッテ (えいえんのはな)",
+      "override": true,
+      "source": "名前表では通常のフラエッテと同じ「フラエッテ」だったため区別（えいえんのはなの姿）"
     }
   }
 }

@@ -30,11 +30,14 @@ export function names(): I18nNames {
   if (!cached) {
     const base = I18nNamesSchema.parse(raw);
     // Japanese names learned from other sources (names.extra.json) fill gaps; they never override.
-    const extra = rawExtra as { items?: Record<string, { ja: string; source: string }> };
-    for (const [id, v] of Object.entries(extra.items ?? {})) {
-      const cur = base.items[id];
-      if (cur && cur.ja === undefined) base.items[id] = { ...cur, ja: v.ja };
-    }
+    // An entry marked `override` replaces a Japanese name that is ambiguous (e.g. two formes).
+    type Extra = Record<string, { ja: string; source: string; override?: boolean }>;
+    const extra = rawExtra as { items?: Extra; species?: Extra };
+    for (const kind of ["items", "species"] as const)
+      for (const [id, v] of Object.entries(extra[kind] ?? {})) {
+        const cur = base[kind][id];
+        if (cur && (cur.ja === undefined || v.override)) base[kind][id] = { ...cur, ja: v.ja };
+      }
     cached = base;
   }
   return cached;

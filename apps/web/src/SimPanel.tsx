@@ -130,6 +130,13 @@ export function SimPanel({ initialText }: { initialText: string }) {
   const [editing, setEditing] = useState<number | null>(null);
   const [saved, setSaved] = useState<SavedTeam[]>(() => loadSaved());
   const [saveName, setSaveName] = useState("");
+  const [myLabels, setMyLabels] = useState<Record<string, string>>({});
+  /** load a team (any paste) shown in the Japanese paste style */
+  const load = async (t: string) => {
+    setText(t);
+    const r = await pool.ask({ type: "japanese", regulationId, text: t });
+    if (r.type === "japanese") setText((cur) => (cur === t ? r.text : cur));
+  };
   const opponents = useMemo(
     () => (group?.teams ?? []).filter((t) => picked.has(t.id)),
     [group, picked],
@@ -157,6 +164,21 @@ export function SimPanel({ initialText }: { initialText: string }) {
   }, [text, oppPayload, regulationId]);
 
   useEffect(() => {
+    // my-teams in Japanese: the shown text and the list labels (member names)
+    const original = text;
+    void pool.ask({ type: "japanese", regulationId, text: original }).then((r) => {
+      // only if nothing else was loaded or edited meanwhile
+      if (r.type === "japanese") setText((cur) => (cur === original ? r.text : cur));
+    });
+    void Promise.all(
+      MY_TEAMS.map((t) => pool.ask({ type: "japanese", regulationId, text: t.text })),
+    ).then((rs) =>
+      setMyLabels(
+        Object.fromEntries(
+          rs.map((r, i) => [MY_TEAMS[i]!.id, r.type === "japanese" ? r.label : MY_TEAMS[i]!.id]),
+        ),
+      ),
+    );
     void pool.ask({ type: "builder", regulationId }).then((r) => {
       if (r.type === "builder") setLists(r.lists);
     });
@@ -303,9 +325,9 @@ export function SimPanel({ initialText }: { initialText: string }) {
                 setEditing(null);
                 const t = MY_TEAMS.find((x) => x.id === v);
                 const s = saved.find((x) => x.id === v);
-                if (t) setText(t.text);
-                else if (s) setText(s.text);
-                else if (v === "__diag") setText(initialText);
+                if (t) void load(t.text);
+                else if (s) void load(s.text);
+                else if (v === "__diag") void load(initialText);
                 else if (v === "__new") {
                   setText("");
                   setEditing(0);
@@ -324,10 +346,10 @@ export function SimPanel({ initialText }: { initialText: string }) {
                   ))}
                 </optgroup>
               )}
-              <optgroup label="my-teams">
+              <optgroup label="リポジトリのパーティ（my-teams）">
                 {MY_TEAMS.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.id}
+                    {myLabels[t.id] ? `${myLabels[t.id]}（${t.id}）` : t.id}
                   </option>
                 ))}
               </optgroup>

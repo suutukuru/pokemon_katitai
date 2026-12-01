@@ -622,3 +622,64 @@ label.sprow {
 .saverow input {
   flex: 1 1 160px;
 }
+
+/* --- 文字で検索して選ぶ欄 --- */
+.ss {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ss > label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.ss > input {
+  flex: none;
+  width: 100%;
+}
+.ss-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+}
+.ss-list li.sub {
+  padding: 6px 8px;
+}
+.ss-list button {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  padding: 4px 8px;
+}
+.ss-list button[aria-selected="true"] {
+  background: var(--line);
+  font-weight: 700;
+}
+.ss-list button:disabled {
+  opacity: 0.45;
+}
+.ss-list small {
+  color: var(--muted);
+  white-space: nowrap;
+}
